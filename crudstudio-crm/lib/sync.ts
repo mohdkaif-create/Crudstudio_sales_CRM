@@ -1,0 +1,154 @@
+import 'server-only';
+import { tx, User } from './db';
+import { COLLS, Coll, toDb, toClient, norm, select, upsert, removeIds, maxNum } from './collections';
+import { HttpError } from './http';
+
+type Row = Record<string, any>;
+type Change = { up?: Row[]; del?: string[] };
+export type Changes = Partial<Record<Coll, Change>>;
+
+const PREFIX: Partial<Record<Coll, string>> = { leads: 'L-', meets: 'M-', projects: 'P-', invoices: 'INV-', acts: 'A', tasks: 'T-', notifs: 'N', expenses: 'E', leaves: 'V' };
+const STAGES = ['Lead', 'Meeting', 'Proposal', 'Negotiation', 'Won', 'Lost'];
+const LIMIT = 2000;
+
+const deny = (msg: string): never => { throw new HttpError(403, msg); };
+const same = (c: Coll, a: Row, b: Row, keys: string[]) => {
+  const x = toClient[c](toDb[c](a)), y = toClient[c](toDb[c](b));
+  return Object.keys(y).every(k => keys.includes(k) || JSON.stringify(x[k]) === JSON.stringify(y[k]));
+};
+
+/**
+ * Apply a batch of changes made in the browser.
+ * Owners may change anything. Employees are limited to their own work; anything else rejects the whole batch.
+ */
+export async function applyChanges(me: User, changes: Changes) {
+  const owner = me.role === 'OWNER';
+  let count = 0;
+  for (const c of Object.keys(changes)) {
+    if (!(COLLS as readonly string[]).includes(c)) throw new HttpError(400, 'Unknown data type: ' + c);
+    const ch = changes[c as Coll]!;
+    count += (ch.up?.length || 0) + (ch.del?.length || 0);
+  }
+  if (count > LIMIT) throw new HttpError(413, 'Too many changes at once.');
+
+  // ---- load the existing versions of every record touched ----
+  const existing: Partial<Record<Coll, Map<string, Row>>> = {};
+  for (const c of COLLS) {
+    const ch = changes[c]; if (!ch) continue;
+    const ids = [...(ch.up || []).map(r => String(r.id)), ...(ch.del || []).map(String)];
+    const rows = ids.length ? await select(c, 'id = ANY($1)', [ids]) : [];
+    existing[c] = new Map(rows.map((r: Row) => [r.id, toClient[c](r)]));
+  }
+
+  // ---- ids: a record the browser thinks is new but whose id is already taken gets the next free id ----
+  const remap = new Map<string, string>();
+  const used: Record<string, number> = {};
+  for (const c of COLLS) {
+    const ch = changes[c]; const pre = PREFIX[c]; if (!ch?.up || !pre) continue;
+    for (const r of ch.up) {
+      if (!r._new || !existing[c]!.has(String(r.id))) continue;
+      if (used[c] === undefined) used[c] = await maxNum(c, pre);
+      const old = String(r.id), num = ++used[c], width = (old.match(/(\d+)$/)?.[1].length) || 1;
+      const nid = old.replace(/\d+$/, String(num).padStart(width, '0'));
+      remap.set(old, nid);
+    }
+  }
+  if (remap.size) {
+    for (const c of COLLS) {
+      const ch = changes[c]; if (!ch?.up) continue;
+      ch.up = ch.up.map(r => { let j = JSON.stringify(r); remap.forEach((nid, old) => { j = j.split(`"${old}"`).join(`"${nid}"`); }); return JSON.parse(j); });
+    }
+    for (const c of COLLS) for (const r of changes[c]?.up || []) if (remap.has(r.id)) existing[c]!.delete(r.id);
+  }
+
+  // ---- permission checks for employees ----
+  if (!owner) {
+    const uid = me.id;
+    const leadOwner = new Map<string, string>();
+    const leadStage = new Map<string, string>();
+    const refLeads = new Set<string>();
+    for (const c of COLLS) for (const r of changes[c]?.up || []) { if (r.lead) refLeads.add(String(r.lead)); }
+    const projIn = new Map<string, Row>((changes.projects?.up || []).map(p => [String(p.id), p]));
+    const invProj = new Set((changes.invoices?.up || []).map(i => String(i.project)));
+    const dbProjects = invProj.size || projIn.size ? await select('projects', 'id = ANY($1)', [[...invProj, ...projIn.keys()]]) : [];
+    dbProjects.forEach(p => refLeads.add(p.leadId));
+    (refLeads.size ? await select('leads', 'id = ANY($1)', [[...refLeads]]) : [])
+      .forEach(l => { leadOwner.set(l.id, l.ownerId); leadStage.set(l.id, l.stage); });
+    for (const l of changes.leads?.up || []) { leadOwner.set(String(l.id), String(l.owner)); leadStage.set(String(l.id), String(l.stage)); }
+    const mine = (leadId: string) => leadOwner.get(leadId) === uid;
+    // leads this person works on without owning them: tasks given to them, their meetings, projects they run
+    const linked = new Set<string>([
+      ...(await select('tasks', 'assignee_id = $1', [uid])).map(t => t.leadId),
+      ...(await select('meets', 'owner_id = $1', [uid])).map(m => m.leadId),
+      ...(await select('projects', 'pm_id = $1', [uid])).map(p => p.leadId)]);
+    const canNote = (leadId: string) => mine(leadId) || linked.has(leadId);
+    const projVisible = (p: Row) => p && (p.pm === uid || mine(String(p.lead)));
+
+    for (const c of COLLS) {
+      const ch = changes[c]; if (!ch) continue;
+      if (ch.del?.length) deny('You do not have permission to delete records.');
+      for (const r of ch.up || []) {
+        const old = existing[c]!.get(String(r.id));
+        switch (c) {
+          case 'leads':
+            if (!STAGES.includes(r.stage)) deny('Unknown stage.');
+            if (old ? !(old.owner === uid && r.owner === uid) : r.owner !== uid) deny('You can only add or change your own leads.');
+            break;
+          case 'acts':
+            if (old || r.by !== uid || !canNote(r.lead)) deny('You can only add notes to leads you work on.');
+            break;
+          case 'meets':
+            if (old ? !(old.owner === uid && r.owner === uid) : !(mine(r.lead) && r.owner === uid)) deny('You can only schedule meetings for your own leads.');
+            break;
+          case 'quotes':
+            if (!mine(r.lead)) deny('You can only make quotations for your own leads.');
+            break;
+          case 'projects':
+            if (old) { if (!projVisible(old) || !same(c, r, old, ['ms'])) deny('You can only update milestones on your projects.'); }
+            else if (!mine(r.lead) || leadStage.get(r.lead) !== 'Won') deny('Projects start only when your deal is won.');
+            break;
+          case 'invoices': {
+            const p = projIn.get(String(r.project));
+            if (old || !p || existing.projects?.get(String(p.id)) || Number(r.paid) !== 0) deny('Only owners can raise invoices or record payments.');
+            break;
+          }
+          case 'expenses':
+            deny('Only owners can record expenses.');
+            break;
+          case 'tasks':
+            if (!old || old.assignee !== uid || !same(c, r, old, ['status', 'updated'])) deny('You can only update the status of your own tasks.');
+            if (!['To do', 'In progress', 'Done'].includes(r.status)) deny('Unknown task status.');
+            break;
+          case 'notifs':
+            if (old ? !(old.to === uid && same(c, r, old, ['read'])) : r.to === undefined) deny('Notification not allowed.');
+            break;
+          case 'leaves':
+            if (old || r.uid !== uid || r.status !== 'Pending') deny('Leave requests go to the owners for approval.');
+            break;
+          case 'att':
+            if (!String(r.id).startsWith(uid + '|')) deny('You can only mark your own attendance.');
+            if (!['Present', 'Late', 'Half day'].includes(r.st) && !(old && old.st === r.st)) deny('Only owners can mark leave or absence.');
+            break;
+        }
+      }
+    }
+  }
+
+  // ---- write everything in one transaction ----
+  await tx(async db => {
+    for (const c of COLLS) {
+      const ch = changes[c]; if (!ch) continue;
+      if (c === 'att') {
+        for (const id of ch.del || []) await db.query('DELETE FROM attendance WHERE id = $1', [String(id)]);
+      } else await removeIds(db, c, (ch.del || []).map(String));
+      for (const r of ch.up || []) {
+        const old = existing[c]!.get(String(r.id));
+        if (old && norm(c, r) === norm(c, old)) continue;
+        const row = toDb[c](r);
+        if (c === 'att' && (!row.userId || !/^\d{4}-\d{2}-\d{2}$/.test(row.date))) throw new HttpError(400, 'Invalid attendance entry.');
+        await upsert(db, c, row);
+      }
+    }
+  });
+  return { remapped: Object.fromEntries(remap) };
+}

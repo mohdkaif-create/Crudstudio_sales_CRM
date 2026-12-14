@@ -1,0 +1,33 @@
+{
+  "name": "crudstudio-crm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CrudStudio CRM \u2014 leads, pipeline, meetings, quotations, projects, payments, P&L, tasks and attendance",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed": "node scripts/seed-team.mjs",
+    "setup": "node scripts/migrate.mjs && node scripts/seed-team.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "3.0.3",
+    "jose": "6.3.1",
+    "next": "15.5.29",
+    "pg": "8.16.3",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.6",
+    "@types/pg": "8.15.5",
+    "@types/react": "19.1.13",
+    "@types/react-dom": "19.1.9",
+    "typescript": "5.9.2"
+  }
+}
