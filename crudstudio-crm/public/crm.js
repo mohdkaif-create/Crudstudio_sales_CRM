@@ -330,7 +330,14 @@ const closeQuote=()=>{openQ=null;$('#qview').hidden=true};
 /* ---------- views ---------- */
 const VIEWS=[['dashboard','Dashboard','main'],['leads','Leads','sales'],['pipeline','Pipeline','sales'],['meetings','Meetings','sales'],['tasks','Tasks','sales'],['quotes','Quotations','sales'],['projects','Projects','delivery'],['payments','Invoices & payments','delivery',1],['finance','Project P&L','delivery',1],['attendance','Attendance','hr'],['team','Team & targets','admin',1]];
 const allowed=()=>VIEWS.filter(v=>!v[3]||isOwner());
-let F={q:'',stage:'',owner:'',source:''},mtab='up',ttab='open',towner='';
+const F0=()=>({q:'',stage:'',owner:'',source:'',service:'',city:'',fu:'',sort:'next'});
+let F=F0(),mtab='up',ttab='open',towner='',XQ={meetings:'',tasks:'',quotes:'',projects:'',pipeline:''},showLost=false;
+const has=(q,...v)=>!q||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
+const srch=(k,ph)=>`<input class="xq" data-xq="${k}" id="xq_${k}" type="search" placeholder="${esc(ph)}" value="${esc(XQ[k])}" aria-label="Search">`;
+/* lead stage tabs: '' = active (20–80%), 'all', or one stage */
+const inTab=(l,st)=>st==='all'?true:st?l.stage===st:OPEN.includes(l.stage);
+function leadText(l){const qs=S.quotes.filter(q=>q.lead===l.id).map(q=>q.id+' '+q.item).join(' ');const p=prjOf(l.id);return [l.company,l.contact,l.role,l.phone,l.email,l.city,l.service,l.source,l.id,l.lost,SL(l.stage),um(l.owner).n,qs,p?p.name+' '+p.id:''].join(' ')}
+function fuOk(l,f){if(!f)return true;if(!OPEN.includes(l.stage))return false;if(f==='none')return !l.next;if(!l.next)return false;const d=diff(l.next);return f==='over'?d<0:f==='today'?d===0:d>=0&&d<=7}
 
 function nav(cur){
  const myOpen=myTasks().filter(t=>taskOpen(t)&&(isOwner()?false:true)).length;
@@ -427,67 +434,83 @@ function dashboard(){
 }
 
 function leads(){
- const q=F.q.toLowerCase(),base=myLeads();
- const rows=base.filter(l=>(!F.stage||l.stage===F.stage)&&(!F.owner||l.owner===F.owner)&&(!F.source||l.source===F.source)&&(!q||[l.company,l.contact,l.city,l.service,l.id].join(' ').toLowerCase().includes(q))).sort((a,b)=>(a.next||'9').localeCompare(b.next||'9'));
- return `<div class="hd"><div><h1>${isOwner()?'All leads':'My leads'}</h1><p>${rows.length} of ${base.length} leads · ${sh(rows.reduce((a,l)=>a+l.value,0))} total value</p></div><div class="acts"><button class="btn pri" data-act="newLead">+ Add lead</button></div></div>
- <div class="chips">${['',...STAGES].map(s=>`<button class="chip ${F.stage===s?'on':''}" data-stage="${s}">${s?esc(SL(s)):'All'}<i>${s?base.filter(l=>l.stage===s).length:base.length}</i></button>`).join('')}</div>
- <div class="tools"><input id="lq" type="search" placeholder="Search by company, contact, city, service" value="${esc(F.q)}" aria-label="Search leads">
- ${isOwner()?`<select id="lo" aria-label="Owner"><option value="">All owners</option>${USERS.map(t=>`<option value="${t.id}" ${F.owner===t.id?'selected':''}>${t.n}</option>`).join('')}</select>`:''}
- <select id="ls" aria-label="Source"><option value="">All sources</option>${SOURCES.map(s=>`<option ${F.source===s?'selected':''}>${s}</option>`).join('')}</select></div>
- <div class="tbl scroll"><table class="stack"><thead><tr><th>Company</th><th>Service</th><th class="num">Value</th><th>Stage</th><th>Owner</th><th>Next follow-up</th><th>Source</th></tr></thead><tbody>
- ${rows.map(l=>`<tr data-lead="${l.id}"><td><b>${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(l.city)}</small></td><td>${esc(l.service)}</td><td class="num">${inr(l.value)}</td><td>${SP(l.stage)}</td><td>${esc(um(l.owner).n)}</td><td class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?`${fd(l.next)} <small>${rel(l.next)}</small>`:'—'}</td><td>${esc(l.source)}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">No leads match these filters.</td></tr>`}
+ const base=myLeads(),q=F.q.trim().toLowerCase();
+ const match=l=>(!F.owner||l.owner===F.owner)&&(!F.source||l.source===F.source)&&(!F.service||l.service===F.service)&&(!F.city||l.city===F.city)&&fuOk(l,F.fu)&&(!q||leadText(l).toLowerCase().includes(q));
+ const found=base.filter(match);
+ const SORT={next:(a,b)=>(a.next||'9').localeCompare(b.next||'9'),value:(a,b)=>b.value-a.value,new:(a,b)=>(b.created||'').localeCompare(a.created||'')||b.id.localeCompare(a.id),az:(a,b)=>a.company.localeCompare(b.company)};
+ const rows=found.filter(l=>inTab(l,F.stage)).sort(SORT[F.sort]||SORT.next);
+ const lostV=F.stage==='Lost';
+ const cnt=st=>found.filter(l=>inTab(l,st)).length;
+ const tabs=[['','Active'],...OPEN.map(s=>[s,SL(s)]),['Won','100% · Won'],['Lost','Lost'],['all','All']];
+ const opt=(id,lbl,list,v)=>`<select id="${id}" aria-label="${lbl}"><option value="">${lbl}</option>${list.map(x=>{const[k,t]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${v===k?'selected':''}>${esc(t)}</option>`}).join('')}</select>`;
+ const uniq=k=>[...new Set(base.map(l=>l[k]).filter(Boolean))].sort();
+ const busy=F.q||F.owner||F.source||F.service||F.city||F.fu;
+ return `<div class="hd"><div><h1>${isOwner()?'All leads':'My leads'}</h1><p>${rows.length} of ${base.length} leads · ${sh(rows.reduce((a,l)=>a+l.value,0))} total value${lostV?' · lost deals, kept for follow-up and reasons':''}</p></div><div class="acts"><button class="btn pri" data-act="newLead">+ Add lead</button></div></div>
+ <div class="chips">${tabs.map(([k,t])=>`<button class="chip ${F.stage===k?'on':''} ${k==='Lost'?'lostc':''}" data-stage="${k}">${esc(t)}<i>${cnt(k)}</i></button>`).join('')}</div>
+ <div class="tools"><input id="lq" type="search" placeholder="Search anything: name, phone, quote no." title="Searches company, contact, phone, email, city, service, owner, quote number and lost reason" value="${esc(F.q)}" aria-label="Search leads">
+ ${isOwner()?opt('lo','All owners',USERS.map(t=>[t.id,t.n]),F.owner):''}
+ ${opt('lsv','All services',uniq('service'),F.service)}${opt('lct','All cities',uniq('city'),F.city)}${opt('ls','All sources',SOURCES,F.source)}
+ ${lostV?'':opt('lfu','Any follow-up',[['over','Overdue'],['today','Due today'],['week','Next 7 days'],['none','No follow-up set']],F.fu)}
+ <select id="lsort" aria-label="Sort"><option value="next" ${F.sort==='next'?'selected':''}>Sort: follow-up date</option><option value="value" ${F.sort==='value'?'selected':''}>Sort: highest value</option><option value="new" ${F.sort==='new'?'selected':''}>Sort: newest first</option><option value="az" ${F.sort==='az'?'selected':''}>Sort: company A–Z</option></select>
+ ${busy?'<button class="btn ghost sm" data-act="clrF">Clear filters</button>':''}</div>
+ <div class="tbl scroll"><table class="stack"><thead><tr><th>Company</th><th>Service</th><th class="num">Value</th><th>Stage</th><th>Owner</th><th>${lostV?'Reason lost':'Next follow-up'}</th><th>Source</th></tr></thead><tbody>
+ ${rows.map(l=>`<tr data-lead="${l.id}"><td><b>${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(l.city)}${l.phone?' · '+esc(l.phone):''}</small></td><td>${esc(l.service)}</td><td class="num">${inr(l.value)}</td><td>${SP(l.stage)}</td><td>${esc(um(l.owner).n)}</td>${lostV?`<td>${esc(l.lost||'—')}</td>`:`<td class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?`${fd(l.next)} <small>${rel(l.next)}</small>`:'—'}</td>`}<td>${esc(l.source)}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">${busy?'No leads match these filters.':lostV?'No lost leads.':'No leads here yet.'}</td></tr>`}
  </tbody></table></div>${S.sample?'<p class="note-s">Sample data for the demo version.</p>':''}`;
 }
 
 function pipeline(){
- const base=myLeads();
+ const all=myLeads(),base=all.filter(l=>has(XQ.pipeline,leadText(l))),nLost=base.filter(l=>l.stage==='Lost').length;
  return `<div class="hd"><div><h1>Deal pipeline</h1><p>Leads move in five steps: 20% new lead, 40% meeting done, 60% proposal sent, 80% negotiation, 100% won. Weighted forecast ${sh(wsum(base.filter(l=>OPEN.includes(l.stage))))}. Drag a deal, or use its menu on a phone.</p></div><div class="acts"><button class="btn pri" data-act="newLead">+ Add deal</button></div></div>
- <div class="board">${STAGES.map(s=>{const ls=base.filter(l=>l.stage===s);return `<div class="col" data-col="${s}"><h3><span>${SP(s)} ${ls.length}</span><small>${sh(ls.reduce((a,l)=>a+l.value,0))}</small></h3>
+ <div class="tools">${srch('pipeline','Search deals by company, contact, service…')}<button class="btn sm ${showLost?'pri':''}" data-act="togLost">${showLost?'Hide':'Show'} lost (${nLost})</button></div>
+ <div class="board">${STAGES.filter(s=>showLost||s!=='Lost').map(s=>{const ls=base.filter(l=>l.stage===s);return `<div class="col" data-col="${s}"><h3><span>${SP(s)} ${ls.length}</span><small>${sh(ls.reduce((a,l)=>a+l.value,0))}</small></h3>
  ${ls.map(l=>`<div class="deal" draggable="true" data-deal="${l.id}"><b>${esc(l.company)}</b><small>${esc(l.service)}</small><div class="ft"><strong>${sh(l.value)}</strong>${av(l.owner)}</div>
  <div class="ft"><small class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?'Follow-up '+fd(l.next):s==='Won'?'Project started':s==='Lost'?esc(l.lost):''}</small><select data-move="${l.id}" aria-label="Move ${esc(l.company)}">${STAGES.map(x=>`<option value="${x}" ${x===s?'selected':''}>${esc(SL(x))}</option>`).join('')}</select></div></div>`).join('')}</div>`}).join('')}</div>`;
 }
 
 function meetings(){
- const all=S.meets.filter(m=>isOwner()||m.owner===ME.id).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ const all=S.meets.filter(m=>(isOwner()||m.owner===ME.id)&&has(XQ.meetings,m.title,m.mode,m.outcome,m.id,lead(m.lead)?.company,lead(m.lead)?.contact,um(m.owner).n)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
  const list=mtab==='up'?all.filter(m=>m.status==='Scheduled'):all.filter(m=>m.status==='Done').reverse();
  const groups={};list.forEach(m=>(groups[m.date]=groups[m.date]||[]).push(m));
  return `<div class="hd"><div><h1>${isOwner()?'Meetings':'My meetings'}</h1><p>${all.filter(m=>m.status==='Scheduled'&&m.date===TODAY).length} today · ${all.filter(m=>m.status==='Scheduled'&&m.date>=TODAY&&m.date<=weekEnd).length} in the next 7 days · ${all.filter(m=>m.status==='Done').length} completed</p></div><div class="acts"><button class="btn pri" data-act="newMeet">+ Schedule meeting</button></div></div>
- <div class="tabs"><button class="${mtab==='up'?'on':''}" data-mtab="up">Upcoming</button><button class="${mtab==='past'?'on':''}" data-mtab="past">Completed</button></div>
+ <div class="tools" style="justify-content:space-between"><div class="tabs" style="border:0"><button class="${mtab==='up'?'on':''}" data-mtab="up">Upcoming</button><button class="${mtab==='past'?'on':''}" data-mtab="past">Completed</button></div>${srch('meetings','Search meetings…')}</div>
  <div class="card"><div class="list">${Object.entries(groups).map(([d,ms])=>`<div class="day">${diff(d)===0?'Today · ':diff(d)===1?'Tomorrow · ':''}${WD[pd(d).getDay()]}, ${fd(d)}${mtab==='up'&&diff(d)<0?' · <span class="od">missed</span>':''}</div>${ms.map(m=>{const l=lead(m.lead);return `<div class="row"><div class="when"><b style="font-size:14px">${esc(m.time)}</b></div><div class="t click" data-lead="${m.lead}" style="cursor:pointer"><b>${esc(m.title)} — ${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(m.mode)}${m.outcome?' · '+esc(m.outcome):''}</small></div>${av(m.owner)}${m.status==='Scheduled'?`<button class="btn sm" data-done="${m.id}">Mark done</button>`:pill('Done','ok')}</div>`}).join('')}`).join('')||'<p class="empty">Nothing here yet.</p>'}</div></div>`;
 }
 
 function tasks(){
  let ts=myTasks();
  if(isOwner()&&towner)ts=ts.filter(t=>t.assignee===towner);
+ ts=ts.filter(t=>has(XQ.tasks,t.title,t.desc,t.priority,t.status,lead(t.lead)?.company,um(t.assignee).n,um(t.by).n));
  const list=ttab==='open'?ts.filter(taskOpen).sort((a,b)=>a.due.localeCompare(b.due)):ts.filter(t=>t.status==='Done').sort((a,b)=>b.updated-a.updated);
  const od=ts.filter(t=>taskOpen(t)&&diff(t.due)<0).length;
  return `<div class="hd"><div><h1>${isOwner()?'Team tasks':'My tasks'}</h1><p>${ts.filter(taskOpen).length} open · ${od} overdue · ${ts.filter(t=>t.status==='Done').length} done${isOwner()?'':' · assigned to you by the founders'}</p></div><div class="acts">${isOwner()?'<button class="btn pri" data-act="newTask">+ Assign task</button>':''}</div></div>
  <section class="kpis"><div class="kpi"><span>To do</span><b>${ts.filter(t=>t.status==='To do').length}</b><small>not started</small></div><div class="kpi"><span>In progress</span><b>${ts.filter(t=>t.status==='In progress').length}</b><small>being worked on</small></div><div class="kpi"><span>Overdue</span><b style="color:var(--bad)">${od}</b><small>past due date</small></div><div class="kpi"><span>Completed</span><b>${ts.filter(t=>t.status==='Done').length}</b><small>all time</small></div></section>
  <div class="tools" style="justify-content:space-between"><div class="tabs" style="border:0"><button class="${ttab==='open'?'on':''}" data-ttab="open">Open</button><button class="${ttab==='done'?'on':''}" data-ttab="done">Completed</button></div>
- ${isOwner()?`<select id="tow" aria-label="Assignee"><option value="">Everyone</option>${EMP.concat(OWN).map(u=>`<option value="${u.id}" ${towner===u.id?'selected':''}>${u.n}</option>`).join('')}</select>`:''}</div>
+ ${srch('tasks','Search tasks…')}${isOwner()?`<select id="tow" aria-label="Assignee"><option value="">Everyone</option>${EMP.concat(OWN).map(u=>`<option value="${u.id}" ${towner===u.id?'selected':''}>${u.n}</option>`).join('')}</select>`:''}</div>
  <div class="tbl scroll"><table class="stack"><thead><tr><th>Task</th><th>Lead</th><th>${isOwner()?'Assigned to':'Assigned by'}</th><th>Due</th><th>Priority</th><th>Status</th></tr></thead><tbody>
  ${list.map(t=>{const l=lead(t.lead);return `<tr data-task="${t.id}"><td><b>${esc(t.title)}</b>${t.desc?`<small>${esc(t.desc)}</small>`:''}</td><td>${l?esc(l.company):'—'}</td><td>${esc(um(isOwner()?t.assignee:t.by).n)}</td><td class="${taskOpen(t)&&diff(t.due)<0?'od':''}">${fd(t.due)}<small>${taskOpen(t)?rel(t.due):'done '+ago(t.updated)}</small></td><td><span class="pr pr-${t.priority}">${t.priority}</span></td><td><div class="ctl" style="display:flex;gap:6px;flex-wrap:wrap">${taskCtl(t)}</div></td></tr>`}).join('')||'<tr><td colspan="6" class="empty">No tasks here.</td></tr>'}
  </tbody></table></div>`;
 }
 
 function quotes(){
- const qs=S.quotes.filter(q=>vis(lead(q.lead))).sort((a,b)=>b.date.localeCompare(a.date));
+ const qs=S.quotes.filter(q=>vis(lead(q.lead))&&has(XQ.quotes,q.id,q.item,q.status,lead(q.lead)?.company,lead(q.lead)?.contact,lead(q.lead)?.city)).sort((a,b)=>b.date.localeCompare(a.date));
  const sum=st=>qs.filter(q=>st.includes(q.status)).reduce((a,q)=>a+q.amount,0);
  const dec=qs.filter(q=>q.status==='Accepted'||q.status==='Rejected');
  const col={Sent:'nv',Negotiating:'acc',Accepted:'ok',Rejected:'bad',Draft:''};
  return `<div class="hd"><div><h1>Quotations</h1><p>Click a quotation to open the full 3-page document · ${pl(qs.length,'quotation')} · ${dec.length?Math.round(qs.filter(q=>q.status==='Accepted').length/dec.length*100):0}% accepted</p></div><div class="acts"><button class="btn pri" data-act="newQuote">+ New quotation</button></div></div>
  <section class="kpis"><div class="kpi"><span>Awaiting reply</span><b>${sh(sum(['Sent','Draft']))}</b><small>${qs.filter(q=>q.status==='Sent').length} quotes</small></div><div class="kpi"><span>In negotiation</span><b>${sh(sum(['Negotiating']))}</b><small>${qs.filter(q=>q.status==='Negotiating').length} quotes</small></div><div class="kpi"><span>Accepted</span><b>${sh(sum(['Accepted']))}</b><small>${qs.filter(q=>q.status==='Accepted').length} quotes</small></div><div class="kpi"><span>Rejected</span><b>${sh(sum(['Rejected']))}</b><small>${qs.filter(q=>q.status==='Rejected').length} quotes</small></div></section>
+ <div class="tools">${srch('quotes','Search quote no., client, service, status…')}</div>
  <div class="tbl scroll"><table class="stack"><thead><tr><th>Quote</th><th>Client</th><th class="num">Amount (excl. GST)</th><th>Sent on</th><th>Valid till</th><th>Status</th><th></th></tr></thead><tbody>
- ${qs.map(q=>{const l=lead(q.lead);const open=q.status==='Sent'||q.status==='Negotiating';return `<tr data-q="${q.id}"><td><b>${esc(q.id)}</b><small>${esc(q.item)}</small></td><td>${esc(l.company)}</td><td class="num">${inr(q.amount)}</td><td>${fd(q.date)}</td><td class="${open&&diff(q.valid)<0?'od':''}">${fd(q.valid)}</td><td>${pill(q.status,col[q.status])}</td><td style="white-space:nowrap"><button class="btn sm" data-q="${q.id}">View</button>${open?` <button class="btn sm" data-qa="${q.id}">Accepted</button> <button class="btn sm ghost" data-qr="${q.id}">Rejected</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">No quotations yet.</td></tr>'}
+ ${qs.map(q=>{const l=lead(q.lead);const open=q.status==='Sent'||q.status==='Negotiating';return `<tr data-q="${q.id}"><td><b>${esc(q.id)}</b><small>${esc(q.item)}</small></td><td>${esc(l.company)}</td><td class="num">${inr(q.amount)}</td><td>${fd(q.date)}</td><td class="${open&&diff(q.valid)<0?'od':''}">${fd(q.valid)}</td><td>${pill(q.status,col[q.status])}</td><td style="white-space:nowrap"><button class="btn sm" data-q="${q.id}">View</button>${open?` <button class="btn sm" data-qa="${q.id}">Accepted</button> <button class="btn sm ghost" data-qr="${q.id}">Rejected</button>`:''}</td></tr>`}).join('')||(XQ.quotes?'<tr><td colspan="7" class="empty">No quotations match your search.</td></tr>':'<tr><td colspan="7" class="empty">No quotations yet.</td></tr>')}
  </tbody></table></div>`;
 }
 
 function projects(){
- const ps=S.projects.filter(visP).sort((a,b)=>progOf(a)-progOf(b));
+ const ps=S.projects.filter(p=>visP(p)&&has(XQ.projects,p.name,p.id,lead(p.lead)?.company,um(p.pm).n,prjSt(p)[0])).sort((a,b)=>progOf(a)-progOf(b));
  const inv=pid=>S.invoices.filter(i=>i.project===pid);
  const tot=ps.reduce((a,p)=>a+p.budget,0)||1,all=ps.flatMap(p=>inv(p.id)),bil=all.reduce((a,i)=>a+i.amount,0),rec=all.reduce((a,i)=>a+i.paid,0);
  return `<div class="hd"><div><h1>${isOwner()?'Projects':'My projects'}</h1><p>${ps.filter(p=>progOf(p)<100).length} active · ${ps.filter(p=>prjSt(p)[0]==='At risk').length} at risk · ${ps.filter(p=>progOf(p)===100).length} delivered</p></div></div>
  <section class="kpis"><div class="kpi hi"><span>Contract value</span><b>${sh(tot)}</b><small>${pl(ps.length,'project')}</small></div><div class="kpi"><span>Billed</span><b>${sh(bil)}</b><small>${Math.round(bil/tot*100)}% of contracts</small></div><div class="kpi"><span>Received</span><b>${sh(rec)}</b><small>${Math.round(rec/tot*100)}% of contracts</small></div><div class="kpi"><span>Yet to bill</span><b>${sh(tot-bil)}</b><small>on upcoming milestones</small></div></section>
+ <div class="tools">${srch('projects','Search projects, clients, managers…')}</div>
  <div class="prj">${ps.map(p=>{const l=lead(p.lead),g=progOf(p),[st,c]=prjSt(p),iv=inv(p.id);return `<div class="card"><div style="display:flex;gap:10px;justify-content:space-between;align-items:flex-start"><div><h2>${esc(p.name)}</h2><small style="color:var(--mut)">${esc(l.company)} · ${esc(p.id)}</small></div>${pill(st,c)}</div>
  <div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span>${g}% complete</span><span style="color:var(--mut)">Due ${fd(p.due)}</span></div><div class="prog"><s style="width:${g}%"></s></div></div>
  <div class="ms">${p.ms.map((m,k)=>`<label><input type="checkbox" data-ms="${p.id}:${k}" ${m.d?'checked':''}>${esc(m.n)}</label>`).join('')}</div>
@@ -753,7 +776,7 @@ function signIn(u){
  ME=u;
  $('#login').hidden=true;$('#app').hidden=false;
  if(!allowed().some(v=>v[0]===location.hash.slice(1)))location.hash='dashboard';
- F={q:'',stage:'',owner:'',source:''};towner='';shown.clear();
+ F=F0();towner='';shown.clear();
  render();setTimeout(checkPops,400);
 }
 $('#lform').addEventListener('submit',async e=>{
@@ -773,7 +796,7 @@ function render(){
  const v=cur();nav(v);
  const fx=document.activeElement?.id,sel=document.activeElement?.selectionStart;
  $('#view').innerHTML=R[v]();
- if(fx==='lq'){const i=$('#lq');i.focus();try{i.setSelectionRange(sel,sel)}catch(e){}}
+ if(fx==='lq'||String(fx).startsWith('xq_')){const i=$('#'+fx);if(i){i.focus();try{i.setSelectionRange(sel,sel)}catch(e){}}}
  if(openLead)drawer(openLead);
 }
 addEventListener('hashchange',()=>{if(!ME)return;closeDrawer();$('#menu').hidden=true;render();scrollTo(0,0)});
@@ -793,7 +816,7 @@ document.addEventListener('click',e=>{
  if(d.act==='readAll'){S.notifs.filter(n=>n.to===ME.id).forEach(n=>n.read=true);save();$('#menu').hidden=true;render();return}
  if(d.act==='logout'){$('#menu').hidden=true;closeDrawer();closeQuote();SQ=[];api('/api/auth/logout',{}).catch(()=>{});S=null;BASE=null;showLogin();return}
  if(d.act==='reset'){$('#menu').hidden=true;modal('Load demo data?',[],'Load demo data',()=>{const b=$('#mform button[type=submit]');b.disabled=true;b.textContent='Loading…';api('/api/admin/demo',{state:seed()}).then(r=>{closeModal(true);closeDrawer();shown.clear();applyServer(r,true);toast('Demo data loaded')}).catch(x=>{b.disabled=false;b.textContent='Load demo data';if(!x.quiet)toast(x.message)});return false},{html:'<p style="margin:0;color:var(--mut)">This replaces everything in the CRM with the sample leads, meetings, projects and tasks. Anything you entered yourself will be removed.</p>'});return}
- if(d.act==='wipe'){$('#menu').hidden=true;modal('Clear all data?',[{k:'ok',l:'Type DELETE to confirm',v:'',w:1}],'Clear all data',v=>{if(v.ok!=='DELETE'){toast('Type DELETE in capitals to confirm');$('#m_ok').focus();return false}api('/api/admin/wipe',{confirm:'DELETE'}).then(r=>{closeModal(true);closeDrawer();shown.clear();F={q:'',stage:'',owner:'',source:''};applyServer(r,true);toast('All data cleared. The CRM is empty and ready for real entries.')}).catch(x=>{if(!x.quiet)toast(x.message)});return false},{html:'<p style="margin:0;color:var(--mut)">This removes every lead, meeting, quotation, project, invoice, task and notification. User accounts and targets stay. This cannot be undone.</p>'});return}
+ if(d.act==='wipe'){$('#menu').hidden=true;modal('Clear all data?',[{k:'ok',l:'Type DELETE to confirm',v:'',w:1}],'Clear all data',v=>{if(v.ok!=='DELETE'){toast('Type DELETE in capitals to confirm');$('#m_ok').focus();return false}api('/api/admin/wipe',{confirm:'DELETE'}).then(r=>{closeModal(true);closeDrawer();shown.clear();F=F0();applyServer(r,true);toast('All data cleared. The CRM is empty and ready for real entries.')}).catch(x=>{if(!x.quiet)toast(x.message)});return false},{html:'<p style="margin:0;color:var(--mut)">This removes every lead, meeting, quotation, project, invoice, task and notification. User accounts and targets stay. This cannot be undone.</p>'});return}
  if(d.act==='checkin'){const t=nowHM();S.att[attKey(ME.id,TODAY)]={in:t,out:'',st:t>LATE?'Late':'Present'};save();toast(`Checked in at ${t}${t>LATE?' · marked late':''}`);render();return}
  if(d.act==='checkout'){const a=attOf(ME.id,TODAY);a.out=nowHM();if(hrs(a)<4.5&&a.st!=='Leave')a.st='Half day';save();toast(`Checked out at ${a.out} · ${hrs(a).toFixed(1)} hours`);render();return}
  if(d.act==='leaveReq'){leaveForm();return}
@@ -814,6 +837,8 @@ document.addEventListener('click',e=>{
  if(d.act==='close'){closeDrawer();return}
  if(d.act==='mclose'){closeModal();return}
  if(d.act==='newLead'){leadForm();return}
+ if(d.act==='clrF'){const st=F.stage,so=F.sort;F=F0();F.stage=st;F.sort=so;const g=$('#gq');if(g)g.value='';render();return}
+ if(d.act==='togLost'){showLost=!showLost;render();return}
  if(d.act==='editLead'){leadForm(lead(openLead));return}
  if(d.act==='newMeet'){meetForm(myLeads().find(l=>OPEN.includes(l.stage))?.id);return}
  if(d.act==='meetFor'){meetForm(openLead);return}
@@ -844,12 +869,17 @@ addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#qview').hidden&&!$('
 document.addEventListener('input',e=>{
  if(e.target.closest('#qitems')||e.target.id==='m_disc')qRecalc();
  if(e.target.id==='lq'){F.q=e.target.value;render()}
- if(e.target.id==='gq'){F.q=e.target.value;F.stage='';if(cur()!=='leads')location.hash='leads';else render()}
+ if(e.target.id==='gq'){F.q=e.target.value;F.stage='all';if(cur()!=='leads')location.hash='leads';else render()}
+ if(e.target.dataset.xq){XQ[e.target.dataset.xq]=e.target.value;render()}
 });
 document.addEventListener('change',e=>{
  const t=e.target;
  if(t.id==='lo'){F.owner=t.value;render()}
  if(t.id==='ls'){F.source=t.value;render()}
+ if(t.id==='lsv'){F.service=t.value;render()}
+ if(t.id==='lct'){F.city=t.value;render()}
+ if(t.id==='lfu'){F.fu=t.value;render()}
+ if(t.id==='lsort'){F.sort=t.value;render()}
  if(t.id==='tow'){towner=t.value;render()}
  if(t.id==='adate'){adate=t.value||TODAY;amonth=adate.slice(0,7);render()}
  if(t.id==='fproj'){fproj=t.value;render()}
