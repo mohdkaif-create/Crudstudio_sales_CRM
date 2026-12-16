@@ -1,9 +1,9 @@
 import 'server-only';
-import { activeUsers, getSettings, User } from './db';
+import { activeUsers, getSettings, User, hasPage } from './db';
 import { select, toClient, maxNum, Coll } from './collections';
 import { today } from './time';
 
-export const publicUser = (u: User) => ({ id: u.id, n: u.name, role: u.role === 'OWNER' ? 'owner' : 'employee', title: u.title, c: u.color, email: u.email, t: u.target });
+export const publicUser = (u: User) => ({ id: u.id, n: u.name, role: u.role === 'OWNER' ? 'owner' : 'employee', title: u.title, c: u.color, email: u.email, t: u.target, pages: u.role === 'OWNER' ? null : u.pages });
 
 const PREFIXES: [string, Coll, string][] = [['L', 'leads', 'L-'], ['M', 'meets', 'M-'], ['Q', 'quotes', 'Q-'], ['P', 'projects', 'P-'], ['I', 'invoices', 'INV-'], ['A', 'acts', 'A'], ['T', 'tasks', 'T-'], ['N', 'notifs', 'N'], ['E', 'expenses', 'E'], ['V', 'leaves', 'V']];
 
@@ -34,7 +34,9 @@ export async function loadState(me: User) {
     const [allLeads, allMeets, myTasks] = await Promise.all([select('leads'), select('meets'), select('tasks', 'assignee_id = $1', [me.id])]);
     leads = allLeads; meets = allMeets;
     const own = allLeads.filter(l => l.ownerId === me.id).map(l => l.id);
-    projects = await select('projects', 'pm_id = $1 OR lead_id = ANY($2)', [me.id, own]);
+    // money pages (granted in Administration) need every converted deal; otherwise only the person's own
+    const money = hasPage(me, 'payments') || hasPage(me, 'finance');
+    projects = money ? await select('projects') : await select('projects', "pm_id = $1 OR lead_id = ANY($2) OR devs ? $1", [me.id, own]);
     const work = [...new Set([...own, ...projects.map(p => p.leadId), ...myTasks.map(t => t.leadId)])].filter(Boolean);
     [acts, quotes, invoices, att, leaves] = await Promise.all([
       select('acts', 'lead_id = ANY($1)', [own], 'ORDER BY date DESC, id DESC'),
@@ -42,7 +44,7 @@ export async function loadState(me: User) {
       select('invoices', 'project_id = ANY($1)', [projects.map(p => p.id)]),
       select('att', 'user_id = $1', [me.id]),
       select('leaves', 'user_id = $1', [me.id])]);
-    expenses = [];
+    expenses = hasPage(me, 'finance') ? await select('expenses') : [];
     tasks = myTasks;
   }
   const notifs = await select('notifs', 'to_id = $1', [me.id], 'ORDER BY at DESC LIMIT 300');

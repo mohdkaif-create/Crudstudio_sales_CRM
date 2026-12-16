@@ -9,6 +9,7 @@ type Row = Record<string, any>;
 const s = (v: unknown, max = 2000) => String(v ?? '').slice(0, max);
 const n = (v: unknown) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? x : 0; };
 const f = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(x => s(x, 40)).filter(Boolean))].slice(0, 20) : []);
 const ts = (v: unknown) => { const x = Number(v); return new Date(Number.isFinite(x) && x > 0 ? x : Date.now()); };
 const ms = (d: Date) => d.getTime();
 
@@ -21,7 +22,7 @@ export const TABLE: Record<Coll, string> = {
 };
 const snake = (k: string) => k.replace(/[A-Z]/g, m => '_' + m.toLowerCase());
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-const JSONCOLS = new Set(['items', 'milestones']);
+const JSONCOLS = new Set(['items', 'milestones', 'team', 'devs']);
 
 /** Read rows of a collection (WHERE clause optional) as camelCase objects. */
 export async function select(c: Coll, where = '', params: unknown[] = [], tail = '', db?: Db): Promise<Row[]> {
@@ -61,10 +62,10 @@ export async function maxNum(c: Coll, prefix: string, db?: Db) {
 export const toDb: Record<Coll, (o: Row) => Row> = {
   leads: o => ({ id: s(o.id, 40), company: s(o.company, 200), contact: s(o.contact, 200), role: s(o.role, 120), phone: s(o.phone, 40), email: s(o.email, 200), city: s(o.city, 80), source: s(o.source, 60), service: s(o.service, 120), value: n(o.value), stage: s(o.stage, 20), ownerId: s(o.owner, 40), created: s(o.created, 10), next: s(o.next, 10), lost: s(o.lost, 200), remark: s(o.remark, 2000) }),
   acts: o => ({ id: s(o.id, 40), leadId: s(o.lead, 40), type: s(o.type, 20), text: s(o.text, 1000), date: s(o.date, 10), byId: s(o.by, 40) }),
-  meets: o => ({ id: s(o.id, 40), leadId: s(o.lead, 40), title: s(o.title, 300), date: s(o.date, 10), time: s(o.time, 5), mode: s(o.mode, 80), ownerId: s(o.owner, 40), byId: s(o.by || o.owner, 40), status: s(o.status, 20), outcome: s(o.outcome, 1000), remark: s(o.remark, 2000) }),
+  meets: o => ({ id: s(o.id, 40), leadId: s(o.lead, 40), title: s(o.title, 300), date: s(o.date, 10), time: s(o.time, 5), mode: s(o.mode, 80), ownerId: s((Array.isArray(o.team) && o.team[0]) || o.owner, 40), team: ids(Array.isArray(o.team) && o.team.length ? o.team : [o.owner]), byId: s(o.by || o.owner, 40), status: s(o.status, 20), outcome: s(o.outcome, 1000), remark: s(o.remark, 2000) }),
   quotes: o => ({ id: s(o.id, 40), leadId: s(o.lead, 40), item: s(o.item, 200), amount: n(o.amount), date: s(o.date, 10), valid: s(o.valid, 10), status: s(o.status, 20), weeks: n(o.weeks) || 10, disc: f(o.disc), support: s(o.support, 40), notes: s(o.notes, 2000), items: Array.isArray(o.items) ? o.items.slice(0, 60).map((i: Row) => ({ d: s(i.d, 300), q: f(i.q), r: f(i.r) })) : null, byId: o.by ? s(o.by, 40) : null }),
-  projects: o => ({ id: s(o.id, 40), leadId: s(o.lead, 40), name: s(o.name, 200), start: s(o.start, 10), due: s(o.due, 10), pmId: s(o.pm, 40), budget: n(o.budget), milestones: Array.isArray(o.ms) ? o.ms.slice(0, 20).map((m: Row) => ({ n: s(m.n, 120), d: !!m.d })) : [] }),
-  invoices: o => ({ id: s(o.id, 40), projectId: s(o.project, 40), label: s(o.label, 200), amount: n(o.amount), date: s(o.date, 10), due: s(o.due, 10), paid: n(o.paid), paidOn: s(o.paidOn, 10), remark: s(o.remark, 2000) }),
+  projects: o => ({ id: s(o.id, 40), leadId: s(o.lead, 40), name: s(o.name, 200), start: s(o.start, 10), due: s(o.due, 10), pmId: s(o.pm, 40), budget: n(o.budget), milestones: Array.isArray(o.ms) ? o.ms.slice(0, 20).map((m: Row) => ({ n: s(m.n, 120), d: !!m.d })) : [], visit: ['Pending', 'Done', 'Not needed'].includes(o.visit) ? o.visit : 'Pending', visitOn: s(o.visitOn, 10), devs: ids(o.devs), remark: s(o.remark, 2000) }),
+  invoices: o => ({ id: s(o.id, 40), projectId: s(o.project, 40), label: s(o.label, 200), amount: n(o.amount), date: s(o.date, 10), due: s(o.due, 10), paid: n(o.paid), paidOn: s(o.paidOn, 10), remark: s(o.remark, 2000), kind: s(o.kind, 40), mode: s(o.mode, 40) }),
   expenses: o => ({ id: s(o.id, 40), projectId: s(o.project, 40), category: s(o.cat, 80), description: s(o.desc, 500), amount: n(o.amount), date: s(o.date, 10), byId: s(o.by, 40) }),
   tasks: o => ({ id: s(o.id, 40), title: s(o.title, 300), description: s(o.desc, 2000), leadId: s(o.lead, 40), assigneeId: s(o.assignee, 40), byId: s(o.by, 40), due: s(o.due, 10), priority: s(o.priority, 10), status: s(o.status, 20), createdAt: ts(o.created), updatedAt: ts(o.updated) }),
   notifs: o => ({ id: s(o.id, 40), toId: s(o.to, 40), kind: s(o.kind, 20), ref: s(o.ref, 40), text: s(o.text, 500), at: ts(o.at), read: !!o.read }),
@@ -75,10 +76,10 @@ export const toDb: Record<Coll, (o: Row) => Row> = {
 export const toClient: Record<Coll, (r: Row) => Row> = {
   leads: r => ({ id: r.id, company: r.company, contact: r.contact, role: r.role, phone: r.phone, email: r.email, city: r.city, source: r.source, service: r.service, value: r.value, stage: r.stage, owner: r.ownerId, created: r.created, next: r.next, lost: r.lost, remark: r.remark ?? '' }),
   acts: r => ({ id: r.id, lead: r.leadId, type: r.type, text: r.text, date: r.date, by: r.byId }),
-  meets: r => ({ id: r.id, lead: r.leadId, title: r.title, date: r.date, time: r.time, mode: r.mode, owner: r.ownerId, by: r.byId || r.ownerId, status: r.status, outcome: r.outcome, remark: r.remark ?? '' }),
+  meets: r => ({ id: r.id, lead: r.leadId, title: r.title, date: r.date, time: r.time, mode: r.mode, owner: r.ownerId, team: Array.isArray(r.team) && r.team.length ? r.team : [r.ownerId], by: r.byId || r.ownerId, status: r.status, outcome: r.outcome, remark: r.remark ?? '' }),
   quotes: r => { const q: Row = { id: r.id, lead: r.leadId, item: r.item, amount: r.amount, date: r.date, valid: r.valid, status: r.status, weeks: r.weeks, disc: r.disc, support: r.support, notes: r.notes }; if (r.items) q.items = r.items; if (r.byId) q.by = r.byId; return q; },
-  projects: r => ({ id: r.id, lead: r.leadId, name: r.name, start: r.start, due: r.due, pm: r.pmId, budget: r.budget, ms: r.milestones }),
-  invoices: r => ({ id: r.id, project: r.projectId, label: r.label, amount: r.amount, date: r.date, due: r.due, paid: r.paid, paidOn: r.paidOn, remark: r.remark ?? '' }),
+  projects: r => ({ id: r.id, lead: r.leadId, name: r.name, start: r.start, due: r.due, pm: r.pmId, budget: r.budget, ms: r.milestones, visit: r.visit || 'Pending', visitOn: r.visitOn ?? '', devs: r.devs || [], remark: r.remark ?? '' }),
+  invoices: r => ({ id: r.id, project: r.projectId, label: r.label, amount: r.amount, date: r.date, due: r.due, paid: r.paid, paidOn: r.paidOn, remark: r.remark ?? '', kind: r.kind ?? '', mode: r.mode ?? '' }),
   expenses: r => ({ id: r.id, project: r.projectId, cat: r.category, desc: r.description, amount: r.amount, date: r.date, by: r.byId }),
   tasks: r => ({ id: r.id, title: r.title, desc: r.description, lead: r.leadId, assignee: r.assigneeId, by: r.byId, due: r.due, priority: r.priority, status: r.status, created: ms(r.createdAt), updated: ms(r.updatedAt) }),
   notifs: r => ({ id: r.id, to: r.toId, kind: r.kind, ref: r.ref, text: r.text, at: ms(r.at), read: r.read }),

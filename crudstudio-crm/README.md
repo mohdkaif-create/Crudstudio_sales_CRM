@@ -59,10 +59,16 @@ npm run setup
 
 Health check: `GET /api/health` → `{"ok":true,"db":"ok","users":6}`.
 
-## 3. Team & passwords
+## Updating a live install
+
+After copying new code: `npm install && npm run db:migrate && npm run build`, then restart. Migrations only add
+columns — existing data stays.
+
+## 3. Team, targets, page access & passwords
 
 The team list lives in `config/team.json` (id, name, email, role `OWNER`/`EMPLOYEE`, title, colour, monthly target).
-To add someone or change a target, edit the file and run `npm run db:seed` again — existing passwords are kept,
+Owners set monthly targets and choose which pages each employee can open in **Administration**
+(saved in the database). To add a person, edit `config/team.json` and run `npm run db:seed` again — existing passwords are kept,
 new people get a temporary password printed once. Set `"active": false` to remove someone's access.
 
 Forgot password: an owner opens **Team & targets → Reset password**; the old password stops working immediately.

@@ -18,6 +18,8 @@ const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const sh=n=>n>=1e7?'₹'+(n/1e7).toFixed(2)+' Cr':n>=1e5?'₹'+(n/1e5).toFixed(n>=1e6?1:2)+' L':n>=1e3?'₹'+(n/1e3).toFixed(0)+'K':'₹'+Math.round(n);
 const pl=(n,w)=>n+' '+w+(n===1?'':'s');
 const ICON={
+ converted:'<path d="M20 6 9 17l-5-5"/><circle cx="12" cy="12" r="10"/>',
+ admin:'<path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/>',
  dashboard:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>',
  leads:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5.5"/>',
  pipeline:'<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',
@@ -86,9 +88,9 @@ function seed(){
   if(st==='Won'){const w=D.acts.find(a=>a.lead===id&&a.text.startsWith('Deal won'));if(w)w.date=dd(-wonAgo)}
   if(si>=2&&si<=5){
    const md=st==='Meeting'?ri(-1,9):si<5?ri(-12,-2):-age+5;
-   D.meets.push({id:'M-'+(++D.seq.M),lead:id,title:st==='Meeting'?'Requirement discussion':'Discovery meeting',date:dd(st==='Meeting'?Math.max(1,md):md),time:pick(['12:30','13:00','14:30','15:00','16:30','17:30']),mode:pick(['Google Meet','At client office','At CrudStudio office','Site visit']),owner,by:owner,remark:'',status:st==='Meeting'?'Scheduled':'Done',outcome:st==='Meeting'?'':'Requirements captured, proposal to follow'});
+   D.meets.push({id:'M-'+(++D.seq.M),lead:id,title:st==='Meeting'?'Requirement discussion':'Discovery meeting',date:dd(st==='Meeting'?Math.max(1,md):md),time:pick(['12:30','13:00','14:30','15:00','16:30','17:30']),mode:pick(['Google Meet','At client office','At CrudStudio office','Site visit']),owner,team:[owner],by:owner,remark:'',status:st==='Meeting'?'Scheduled':'Done',outcome:st==='Meeting'?'':'Requirements captured, proposal to follow'});
   }
-  if((st==='Proposal'||st==='Negotiation')&&r()<.7)D.meets.push({id:'M-'+(++D.seq.M),lead:id,title:st==='Proposal'?'Proposal walkthrough':'Final pricing discussion',date:dd(ri(1,10)),time:pick(['12:30','14:00','16:00','18:00']),mode:pick(['Google Meet','At client office','Zoom']),owner,by:'u1',remark:'',status:'Scheduled',outcome:''});
+  if((st==='Proposal'||st==='Negotiation')&&r()<.7)D.meets.push({id:'M-'+(++D.seq.M),lead:id,title:st==='Proposal'?'Proposal walkthrough':'Final pricing discussion',date:dd(ri(1,10)),time:pick(['12:30','14:00','16:00','18:00']),mode:pick(['Google Meet','At client office','Zoom']),owner,team:owner==='u1'?['u1']:[owner,'u1'],by:'u1',remark:'',status:'Scheduled',outcome:''});
   if(si>=3){
    const qd=dd(Math.min(-1,-age+ri(6,12)));
    const amt=st==='Negotiation'?Math.round(value*.93/1000)*1000:value;
@@ -99,7 +101,7 @@ function seed(){
    const start=dd(-wonAgo+1),dur=ri(55,100),el=wonAgo-1,pid='P-'+(++D.seq.P);
    const MS=['Discovery & scope','UI/UX design','Development','Testing & UAT','Go-live & training'];
    const doneN=Math.max(0,Math.min(5,Math.round(el/dur*5)-(r()<.2?2:r()<.35?1:0)));
-   D.projects.push({id:pid,lead:id,name:sv[0],start,due:ymd(new Date(pd(start).getTime()+dur*864e5)),pm:owner==='u1'?'u3':owner,budget:value,ms:MS.map((m,k)=>({n:m,d:k<doneN}))});
+   D.projects.push({id:pid,lead:id,name:sv[0],start,due:ymd(new Date(pd(start).getTime()+dur*864e5)),pm:owner==='u1'?'u3':owner,budget:value,ms:MS.map((m,k)=>({n:m,d:k<doneN})),visit:doneN>1||i%3===0?'Done':'Pending',visitOn:doneN>1||i%3===0?start:'',devs:doneN>0?[owner==='u1'?'u3':owner]:[],remark:''});
    [[.4,'Advance (40%)',0],[.4,'Milestone — development (40%)',2],[.2,'Final — go-live (20%)',4]].forEach(([f,lab,k])=>{
     if(k===0||doneN>k){
      const idate=k===0?start:ymd(new Date(Math.min(T0-864e5,pd(start).getTime()+Math.round(dur*(k+1)/5)*864e5)));
@@ -127,7 +129,7 @@ function seed(){
  D.leads.forEach(l=>{if(l.stage==='New'||l.stage==='Contacted')l.stage='Lead'});
  D.leads.forEach((l,i)=>{if(l.stage!=='Meeting'||D.meets.some(m=>m.lead===l.id&&m.status==='Done'))return;
   D.meets.forEach(m=>{if(m.lead===l.id&&m.status==='Scheduled')m.title='Follow-up meeting'});
-  D.meets.push({id:'M-'+(++D.seq.M),lead:l.id,title:'Requirement discussion',date:dd(-2-i%6),time:['12:30','14:00','15:30','17:00'][i%4],mode:'Google Meet',owner:l.owner,by:l.owner,remark:'',status:'Done',outcome:'Requirements discussed, follow-up meeting fixed'})});
+  D.meets.push({id:'M-'+(++D.seq.M),lead:l.id,title:'Requirement discussion',date:dd(-2-i%6),time:['12:30','14:00','15:30','17:00'][i%4],mode:'Google Meet',owner:l.owner,team:[l.owner],by:l.owner,remark:'',status:'Done',outcome:'Requirements discussed, follow-up meeting fixed'})});
  seedAtt(D,r);seedExp(D,r);
  D.acts.sort((a,b)=>b.date.localeCompare(a.date));
  return D;
@@ -194,11 +196,14 @@ const isOwner=()=>ME&&ME.role==='owner';
 const lead=id=>S.leads.find(l=>l.id===id);
 const vis=l=>l&&(isOwner()||l.owner===ME.id);
 const canEdit=l=>!!l&&(isOwner()||l.owner===ME.id);
-const canMeet=m=>isOwner()||m.owner===ME.id||m.by===ME.id;
+const mTeam=m=>m.team&&m.team.length?m.team:[m.owner];
+const inMeet=(m,u=ME.id)=>mTeam(m).includes(u);
+const canMeet=m=>isOwner()||inMeet(m)||m.by===ME.id;
+const teamTag=m=>mTeam(m).map(whoTag).join(', ');
 const whoTag=id=>`${esc(um(id).n)}${id===ME.id?' <small style="display:inline">(you)</small>':''}`;
 const myLeads=()=>S.leads.filter(vis);
 const prjOf=id=>S.projects.find(p=>p.lead===id);
-const visP=p=>isOwner()||p.pm===ME.id||lead(p.lead)?.owner===ME.id;
+const visP=p=>isOwner()||p.pm===ME.id||lead(p.lead)?.owner===ME.id||(p.devs||[]).includes(ME.id);
 const progOf=p=>Math.round(p.ms.filter(m=>m.d).length/p.ms.length*100);
 const invSt=i=>i.paid>=i.amount?['Paid','ok']:diff(i.due)<0?[i.paid?'Overdue · part paid':'Overdue','bad']:i.paid?['Part paid','warn']:['Due','nv'];
 const prjSt=p=>{const g=progOf(p);if(g===100)return['Delivered','ok'];const exp=Math.min(100,Math.max(0,(T0-pd(p.start))/(pd(p.due)-pd(p.start))*100));return diff(p.due)<0||exp-g>30?['At risk','bad']:exp-g>12?['Watch','warn']:['On track','nv']};
@@ -264,7 +269,7 @@ const recOf=pid=>S.invoices.filter(i=>i.project===pid).reduce((a,i)=>a+i.paid,0)
 const bilOf=pid=>S.invoices.filter(i=>i.project===pid).reduce((a,i)=>a+i.amount,0);
 
 /* ---------- quotation document ---------- */
-const CO={name:'CrudStudio Pvt. Ltd.',addr:'11-12, 2nd Floor, Khushi Ram Yadav Market, Parthala Khanjarpur, Sector 122, Noida, Uttar Pradesh 201316',email:'hello@crudstudio.com',phone:'+91 70070 97430',web:'www.crudstudio.com',cin:'U62011BR2025PTC075405'};
+const CO={name:'CrudStudio Pvt. Ltd.',addr:'11-12, 2nd Floor, Khushi Ram Yadav Market, Parthala Khanjarpur, Sector 122, Noida, Uttar Pradesh 201316',email:'hello@crudstudio.com',phone:'+91 70070 97430',web:'www.crudstudio.com',cin:'U62011BR2025PTC075405',gstin:'09AAMCC6597R1ZD'};
 const UPC=['Noida','Greater Noida','Ghaziabad','Meerut','Lucknow'];
 const SCOPE={'Construction ERP':['Projects, sites and BOQ management','Labour attendance and wage sheets','Material purchase, stock and site-to-site transfers','Sub-contractor work orders and running bills','Accounts, expenses and cash-flow tracking','Owner dashboard and MIS reports','Android app for site supervisors'],
 'School ERP':['Admissions and student records','Fee collection, receipts and dues','Attendance and timetable','Exams, marks and report cards','Parent app with SMS and WhatsApp alerts','Staff records and payroll','Principal dashboard and reports'],
@@ -289,8 +294,8 @@ function qdoc(q){
  const wk=+q.weeks||10,dev=Math.max(1,wk-6);
  const phases=[['Discovery and requirement sign-off',1],['UI/UX design and approval',2],['Development and weekly demos',dev],['Testing and user acceptance',2],['Go-live, training and handover',1]];
  const pay=[['Advance on acceptance of quotation / purchase order',40],['On completion of development (demo of all modules)',40],['On go-live and handover',20]];
- const foot=n=>`<div class="pf"><span>${CO.name} · CIN ${CO.cin}</span><span>Quotation ${esc(q.id)} · Page ${n} of 3</span></div>`;
- const lhd=`<div class="lh">${LOGO_SVG}<div class="co"><b>${CO.name}</b>${CO.addr}<br>${CO.email} · ${CO.phone} · ${CO.web}<br>CIN: ${CO.cin} · GSTIN: <span class="blank" style="min-width:110px"></span></div></div>`;
+ const foot=n=>`<div class="pf"><span>${CO.name} · GSTIN ${CO.gstin} · CIN ${CO.cin}</span><span>Quotation ${esc(q.id)} · Page ${n} of 3</span></div>`;
+ const lhd=`<div class="lh">${LOGO_SVG}<div class="co"><b>${CO.name}</b>${CO.addr}<br>${CO.email} · ${CO.phone} · ${CO.web}<br>CIN: ${CO.cin}<br><span style="white-space:nowrap">GSTIN: <span style="font-weight:700;color:#0f1f3d">${CO.gstin}</span></span></div></div>`;
  const taxRows=c.mode==='intra'?`<tr><td>CGST @ 9%</td><td class="r">${inr(c.g/2)}</td></tr><tr><td>SGST @ 9%</td><td class="r">${inr(c.g/2)}</td></tr>`:c.mode==='inter'?`<tr><td>IGST @ 18%</td><td class="r">${inr(c.g)}</td></tr>`:`<tr><td>GST — export of services under LUT</td><td class="r">${inr(0)}</td></tr>`;
  return `<section class="pg">${lhd}
  <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:22px;gap:12px;flex-wrap:wrap"><div><h1>QUOTATION</h1><div style="color:#6b7689">Proposal for ${esc(q.item)}</div></div><div class="kv"><span>Quotation no.</span><b>${esc(q.id)}</b><span>Date</span><b>${fd(q.date)} ${pd(q.date).getFullYear()}</b><span>Valid till</span><b>${fd(q.valid)} ${pd(q.valid).getFullYear()}</b><span>Status</span><b>${esc(q.status)}</b></div></div>
@@ -336,11 +341,19 @@ function viewQuote(id){
 const closeQuote=()=>{openQ=null;$('#qview').hidden=true};
 
 /* ---------- views ---------- */
-const VIEWS=[['dashboard','Dashboard','main'],['leads','Leads','sales'],['pipeline','Pipeline','sales'],['meetings','Meetings','sales'],['tasks','Tasks','sales'],['quotes','Quotations','sales'],['projects','Projects','delivery'],['payments','Invoices & payments','delivery',1],['finance','Project P&L','delivery',1],['attendance','Attendance','hr'],['team','Team & targets','admin',1]];
-const allowed=()=>VIEWS.filter(v=>!v[3]||isOwner());
+const VIEWS=[['dashboard','Dashboard','main'],['leads','Leads','sales'],['pipeline','Pipeline','sales'],['meetings','Meetings','sales'],['tasks','Tasks','sales'],['quotes','Quotations','sales'],['converted','Converted','sales'],['projects','Projects','delivery'],['payments','Invoices & payments','delivery',1],['finance','Project P&L','delivery',1],['attendance','Attendance','hr'],['team','Team & targets','admin',2],['admin','Administration','admin',2]];
+/* page access: owners see everything; for employees an owner picks the pages in Administration */
+const PAGE_KEYS=VIEWS.filter(v=>v[3]!==2&&v[0]!=='dashboard').map(v=>v[0]);
+const DEFP=VIEWS.filter(v=>!v[3]).map(v=>v[0]);
+const pagesOf=u=>u.role==='owner'?VIEWS.map(v=>v[0]):['dashboard',...(Array.isArray(u.pages)?u.pages:DEFP).filter(k=>PAGE_KEYS.includes(k))];
+const canPage=k=>!!ME&&pagesOf(ME).includes(k);
+const allowed=()=>VIEWS.filter(v=>canPage(v[0]));
+/* owner-set targets and page access (demo keeps them in the browser; the live version saves them on the server) */
+function applyUcfg(){const c=S&&S.ucfg;if(!c)return;USERS.forEach(u=>{const x=c[u.id];if(!x)return;if(x.t!=null)u.t=x.t;if(x.pages)u.pages=x.pages})}
+function updUser(id,patch,done){api('/api/admin/users',{id,...patch}).then(r=>{setUsers(r.users);const me=r.users.find(u=>u.id===ME.id);if(me)Object.assign(ME,me);render();done&&done()}).catch(x=>{if(!x.quiet)toast(x.message);render()})}
 const F0=()=>({q:'',stage:'',owner:'',source:'',service:'',city:'',fu:'',sort:'next'});
 let mwho='';
-let F=F0(),mtab='up',ttab='open',towner='',XQ={meetings:'',tasks:'',quotes:'',projects:'',pipeline:''},showLost=false;
+let F=F0(),mtab='up',ttab='open',towner='',XQ={meetings:'',tasks:'',quotes:'',projects:'',pipeline:'',converted:''},showLost=false;
 const has=(q,...v)=>!q||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
 const srch=(k,ph)=>`<input class="xq" data-xq="${k}" id="xq_${k}" type="search" placeholder="${esc(ph)}" value="${esc(XQ[k])}" aria-label="Search">`;
 /* lead stage tabs: '' = active (20–80%), 'all', or one stage */
@@ -350,7 +363,7 @@ function fuOk(l,f){if(!f)return true;if(!OPEN.includes(l.stage))return false;if(
 
 function nav(cur){
  const myOpen=myTasks().filter(t=>taskOpen(t)&&(isOwner()?false:true)).length;
- const badge={leads:myLeads().filter(l=>OPEN.includes(l.stage)&&l.next&&diff(l.next)<=0).length,meetings:S.meets.filter(m=>(isOwner()||m.owner===ME.id)&&m.status==='Scheduled'&&m.date===TODAY).length,tasks:isOwner()?S.tasks.filter(t=>taskOpen(t)&&diff(t.due)<0).length:myOpen,payments:S.invoices.filter(i=>i.paid<i.amount&&diff(i.due)<0).length,attendance:isOwner()?S.leaves.filter(x=>x.status==='Pending').length:(attOf(ME.id,TODAY)||isSun(TODAY)?0:1)};
+ const badge={leads:myLeads().filter(l=>OPEN.includes(l.stage)&&l.next&&diff(l.next)<=0).length,meetings:S.meets.filter(m=>(isOwner()||inMeet(m))&&m.status==='Scheduled'&&m.date===TODAY).length,tasks:isOwner()?S.tasks.filter(t=>taskOpen(t)&&diff(t.due)<0).length:myOpen,payments:S.invoices.filter(i=>i.paid<i.amount&&diff(i.due)<0).length,attendance:isOwner()?S.leaves.filter(x=>x.status==='Pending').length:(attOf(ME.id,TODAY)||isSun(TODAY)?0:1)};
  const G={main:'',sales:'Sales',delivery:'Delivery',hr:'People',admin:'Admin'};let g='';
  $('#nav').innerHTML=allowed().map(([k,n,grp])=>{const h=grp!==g&&G[grp]?`<div class="grp">${G[grp]}</div>`:'';g=grp;return `${h}<a href="#${k}" class="${k===cur?'on':''}">${ic(k)}${n}${badge[k]?`<i>${badge[k]}</i>`:''}</a>`}).join('');
  const on=$('#nav .on'),nv=$('#nav');if(on&&nv.scrollWidth>nv.clientWidth)nv.scrollLeft=on.offsetLeft-nv.clientWidth/2+on.offsetWidth/2;
@@ -379,7 +392,7 @@ function dashboard(){
  const L=myLeads(),open=L.filter(l=>OPEN.includes(l.stage));
  const pipe=open.reduce((a,l)=>a+l.value,0);
  const newM=L.filter(l=>monthKey(l.created)===thisMonth).length;
- const MM=S.meets.filter(m=>isOwner()||m.owner===ME.id);
+ const MM=S.meets.filter(m=>isOwner()||inMeet(m));
  const wk=MM.filter(m=>m.status==='Scheduled'&&m.date>=TODAY&&m.date<=weekEnd);
  const today=MM.filter(m=>m.status==='Scheduled'&&m.date===TODAY);
  const wonM=S.acts.filter(a=>a.text.startsWith('Deal won')&&monthKey(a.date)===thisMonth).map(a=>lead(a.lead)).filter(vis);
@@ -477,12 +490,12 @@ function pipeline(){
 }
 
 function meetings(){
- const all=S.meets.filter(m=>(!mwho||(mwho==='me'?m.owner===ME.id||m.by===ME.id:m.owner===mwho))&&has(XQ.meetings,m.title,m.mode,m.outcome,m.remark,m.id,lead(m.lead)?.company,lead(m.lead)?.contact,um(m.owner).n,m.by?um(m.by).n:'')).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ const all=S.meets.filter(m=>(!mwho||(mwho==='me'?inMeet(m)||m.by===ME.id:inMeet(m,mwho)))&&has(XQ.meetings,m.title,m.mode,m.outcome,m.remark,m.id,lead(m.lead)?.company,lead(m.lead)?.contact,mTeam(m).map(u=>um(u).n).join(' '),m.by?um(m.by).n:'')).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
  const list=mtab==='up'?all.filter(m=>m.status==='Scheduled'):all.filter(m=>m.status==='Done').reverse();
  const groups={};list.forEach(m=>(groups[m.date]=groups[m.date]||[]).push(m));
  return `<div class="hd"><div><h1>Meetings</h1><p>${all.filter(m=>m.status==='Scheduled'&&m.date===TODAY).length} today · ${all.filter(m=>m.status==='Scheduled'&&m.date>=TODAY&&m.date<=weekEnd).length} in the next 7 days · ${all.filter(m=>m.status==='Done').length} completed</p></div><div class="acts"><button class="btn pri" data-act="newMeet">+ Schedule meeting</button></div></div>
  <div class="tools" style="justify-content:space-between"><div class="tabs" style="border:0"><button class="${mtab==='up'?'on':''}" data-mtab="up">Upcoming</button><button class="${mtab==='past'?'on':''}" data-mtab="past">Completed</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;justify-content:flex-end">${srch('meetings','Search meetings…')}<select id="mwho" aria-label="Meeting by"><option value="">Everyone's meetings</option><option value="me" ${mwho==='me'?'selected':''}>My meetings</option>${USERS.map(u=>`<option value="${u.id}" ${mwho===u.id?'selected':''}>Meeting by ${esc(u.n)}</option>`).join('')}</select></div></div>
- <div class="card"><div class="list">${Object.entries(groups).map(([d,ms])=>`<div class="day">${diff(d)===0?'Today · ':diff(d)===1?'Tomorrow · ':''}${WD[pd(d).getDay()]}, ${fd(d)}${mtab==='up'&&diff(d)<0?' · <span class="od">missed</span>':''}</div>${ms.map(m=>{const l=lead(m.lead);return `<div class="row"><div class="when"><b style="font-size:14px">${esc(t12(m.time))}</b></div><div class="t click" data-lead="${m.lead}" style="cursor:pointer"><b>${esc(m.title)} — ${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(m.mode)}${m.outcome?' · '+esc(m.outcome):''}</small><small class="who">Meeting by <b>${whoTag(m.owner)}</b> · Scheduled by <b>${m.by?whoTag(m.by):'—'}</b></small>${m.remark?`<small class="rmk">${esc(m.remark)}</small>`:''}</div>${av(m.owner)}${m.status==='Scheduled'?(canMeet(m)?`<button class="btn sm" data-done="${m.id}">Mark done</button>`:pill('Scheduled','nv')):pill('Done','ok')}</div>`}).join('')}`).join('')||'<p class="empty">Nothing here yet.</p>'}</div></div>`;
+ <div class="card"><div class="list">${Object.entries(groups).map(([d,ms])=>`<div class="day">${diff(d)===0?'Today · ':diff(d)===1?'Tomorrow · ':''}${WD[pd(d).getDay()]}, ${fd(d)}${mtab==='up'&&diff(d)<0?' · <span class="od">missed</span>':''}</div>${ms.map(m=>{const l=lead(m.lead);return `<div class="row"><div class="when"><b style="font-size:14px">${esc(t12(m.time))}</b></div><div class="t click" data-lead="${m.lead}" style="cursor:pointer"><b>${esc(m.title)} — ${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(m.mode)}${m.outcome?' · '+esc(m.outcome):''}</small><small class="who">Meeting by <b>${teamTag(m)}</b> · Scheduled by <b>${m.by?whoTag(m.by):'—'}</b></small>${m.remark?`<small class="rmk">${esc(m.remark)}</small>`:''}</div><span class="avs">${mTeam(m).slice(0,3).map(av).join('')}</span>${m.status==='Scheduled'?(canMeet(m)?`<button class="btn sm ghost" data-medit="${m.id}">Edit</button><button class="btn sm" data-done="${m.id}">Mark done</button>`:pill('Scheduled','nv')):pill('Done','ok')}</div>`}).join('')}`).join('')||'<p class="empty">Nothing here yet.</p>'}</div></div>`;
 }
 
 function tasks(){
@@ -592,24 +605,112 @@ function applyLeave(x){let d=x.from;while(d<=x.to){if(!isSun(d))S.att[attKey(x.u
 function payments(){
  const iv=S.invoices.slice().sort((a,b)=>b.date.localeCompare(a.date));
  const tot=iv.reduce((a,i)=>a+i.amount,0)||1,rec=iv.reduce((a,i)=>a+i.paid,0),od=iv.filter(i=>i.paid<i.amount&&diff(i.due)<0);
- return `<div class="hd"><div><h1>Invoices &amp; payments</h1><p>${pl(iv.length,'invoice')} · ${od.length} overdue · visible to owners only</p></div></div>
+ return `<div class="hd"><div><h1>Invoices &amp; payments</h1><p>${pl(iv.length,'invoice')} · ${od.length} overdue ${isOwner()?'':'shared with you by the founders'}</p></div><div class="acts"><button class="btn pri" data-newinv="">+ New invoice</button></div></div>
  <section class="kpis"><div class="kpi"><span>Invoiced</span><b>${sh(tot)}</b><small>all projects</small></div><div class="kpi hi"><span>Received</span><b>${sh(rec)}</b><small>${Math.round(rec/tot*100)}% collected</small></div><div class="kpi"><span>Outstanding</span><b>${sh(tot-rec)}</b><small>${pl(iv.filter(i=>i.paid<i.amount).length,'invoice')}</small></div><div class="kpi"><span>Overdue</span><b style="color:var(--bad)">${sh(od.reduce((a,i)=>a+i.amount-i.paid,0))}</b><small>${pl(od.length,'invoice')}</small></div></section>
  <div class="tbl scroll"><table class="stack"><thead><tr><th>Invoice</th><th>Client</th><th class="num">Amount</th><th class="num">Received</th><th>Due date</th><th>Status</th><th></th></tr></thead><tbody>
- ${iv.map(i=>{const p=S.projects.find(x=>x.id===i.project),l=lead(p.lead),[st,c]=invSt(i);return `<tr data-lead="${l.id}"><td><b>${esc(i.id)}</b><small>${esc(i.label)}</small>${i.remark?`<small class="rmk">${esc(i.remark)}</small>`:''}</td><td>${esc(l.company)}<small>${esc(p.name)}</small></td><td class="num">${inr(i.amount)}</td><td class="num">${inr(i.paid)}</td><td>${fd(i.due)}</td><td>${pill(st,c)}</td><td>${i.paid<i.amount?`<button class="btn sm" data-pay="${i.id}">Record payment</button>`:`<small>Paid ${fd(i.paidOn)}</small>`}</td></tr>`}).join('')}
+ ${iv.map(i=>{const p=S.projects.find(x=>x.id===i.project),l=lead(p.lead),[st,c]=invSt(i);return `<tr data-lead="${l.id}"><td><b>${esc(i.id)}</b><small>${i.kind?esc(i.kind)+' · ':''}${esc(i.label)}</small>${i.remark?`<small class="rmk">${esc(i.remark)}</small>`:''}</td><td>${esc(l.company)}<small>${esc(p.name)}</small></td><td class="num">${inr(i.amount)}</td><td class="num">${inr(i.paid)}</td><td>${fd(i.due)}</td><td>${pill(st,c)}</td><td style="white-space:nowrap"><button class="btn sm ghost" data-inv="${i.id}">View</button> ${i.paid<i.amount?`<button class="btn sm" data-pay="${i.id}">Record payment</button>`:`<small>Paid ${fd(i.paidOn)}</small>`}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">No invoices yet. Use + New invoice when token money or a payment comes in.</td></tr>'}
  </tbody></table></div>`;
 }
 
 function team(){
- const rows=EMP.map(t=>{const ls=S.leads.filter(l=>l.owner===t.id),won=ls.filter(l=>l.stage==='Won'),lost=ls.filter(l=>l.stage==='Lost');return{t,ls,won,a:achieved(t.id),meet:S.meets.filter(m=>m.owner===t.id&&monthKey(m.date)===thisMonth).length,tk:S.tasks.filter(x=>x.assignee===t.id&&taskOpen(x)).length,conv:won.length+lost.length?Math.round(won.length/(won.length+lost.length)*100):0,pipe:ls.filter(l=>OPEN.includes(l.stage)).reduce((a,l)=>a+l.value,0)}}).sort((a,b)=>b.a/b.t.t-a.a/a.t.t);
- const tt=EMP.reduce((a,t)=>a+t.t,0),ta=rows.reduce((a,r)=>a+r.a,0);
+ const rows=EMP.map(t=>{const ls=S.leads.filter(l=>l.owner===t.id),won=ls.filter(l=>l.stage==='Won'),lost=ls.filter(l=>l.stage==='Lost');return{t,ls,won,a:achieved(t.id),meet:S.meets.filter(m=>m.owner===t.id&&monthKey(m.date)===thisMonth).length,tk:S.tasks.filter(x=>x.assignee===t.id&&taskOpen(x)).length,conv:won.length+lost.length?Math.round(won.length/(won.length+lost.length)*100):0,pipe:ls.filter(l=>OPEN.includes(l.stage)).reduce((a,l)=>a+l.value,0)}}).sort((a,b)=>b.a/(b.t.t||1)-a.a/(a.t.t||1));
+ const tt=EMP.reduce((a,t)=>a+t.t,0)||1,ta=rows.reduce((a,r)=>a+r.a,0);
  return `<div class="hd"><div><h1>Team &amp; targets</h1><p>The sales team is at ${Math.round(ta/tt*100)}% of this month's ${sh(tt)} target. Targets count payments collected on each person's projects.</p></div><div class="acts"><button class="btn nav2" data-act="newTask">Assign task</button></div></div>
  <div class="card"><h2>Data</h2><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between"><p style="margin:0;color:var(--mut);max-width:60ch">${S.sample?'The CRM is showing sample demo data. Clear it to start entering real leads, or load the demo again any time.':'The CRM holds your own entries. You can load the sample demo data to show the product, which replaces what is here.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="reset">Load demo data</button><button class="btn" data-act="wipe" style="color:var(--bad);border-color:var(--bad)">Clear all data</button></div></div></div>
  <div class="card"><h2>Owners</h2><div class="list">${OWN.map(u=>`<div class="row">${av(u.id)}<div class="t"><b>${esc(u.n)}</b><small>${esc(u.title)} · ${esc(u.email)} · full access, assigns tasks</small></div>${pill('Owner','acc')}${u.id!==ME.id?`<button class="btn sm ghost" data-resetpw="${u.id}">Reset password</button>`:''}</div>`).join('')}</div></div>
  <div class="team">${rows.map((r,k)=>`<div class="card"><div style="display:flex;gap:12px;align-items:center">${av(r.t.id)}<div style="flex:1"><h2>${esc(r.t.n)}</h2><small style="color:var(--mut)">${esc(r.t.title)}</small></div>${k===0?pill('Top this month','ok'):pill('Employee','nv')}</div>
- <div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span><b>${sh(r.a)}</b> of ${sh(r.t.t)}</span><span>${Math.round(r.a/r.t.t*100)}%</span></div><div class="prog"><s style="width:${Math.min(100,r.a/r.t.t*100)}%;background:var(--acc)"></s></div></div>
+ <div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span><b>${sh(r.a)}</b> of ${sh(r.t.t)}</span><span>${r.t.t?Math.round(r.a/r.t.t*100)+'%':'no target'}</span></div><div class="prog"><s style="width:${r.t.t?Math.min(100,r.a/r.t.t*100):0}%;background:var(--acc)"></s></div></div>
  <div class="stats"><div><b>${r.ls.length}</b>leads</div><div><b>${r.meet}</b>meetings this month</div><div><b>${r.tk}</b>open tasks</div></div>
  <div class="money"><span>Open pipeline<b>${sh(r.pipe)}</b></span><span>Deals won<b>${r.won.length}</b></span><span>Win rate<b>${r.conv}%</b></span></div>
- <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-taskfor="${r.t.id}">Assign a task to ${esc(fn(r.t))}</button><button class="btn sm ghost" data-resetpw="${r.t.id}">Reset password</button></div></div>`).join('')}</div>`;
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-taskfor="${r.t.id}">Assign a task to ${esc(fn(r.t))}</button><button class="btn sm" data-tgt="${r.t.id}">Set target</button><button class="btn sm ghost" data-resetpw="${r.t.id}">Reset password</button></div></div>`).join('')}</div>`;
+}
+
+
+/* ---------- converted deals ---------- */
+let cvis='';
+const wonOn=l=>(S.acts.find(a=>a.lead===l.id&&a.text.startsWith('Deal won'))||{}).date||'';
+const VST={Done:'ok',Pending:'warn','Not needed':'nv'};
+function converted(){
+ const ps=S.projects.filter(p=>(isOwner()||visP(p)||canPage('payments'))&&lead(p.lead))
+  .filter(p=>(!cvis||(p.visit||'Pending')===cvis)&&has(XQ.converted,p.name,p.id,lead(p.lead).company,lead(p.lead).contact,lead(p.lead).city,um(lead(p.lead).owner).n,(p.devs||[]).map(u=>um(u).n).join(' '),p.remark))
+  .sort((a,b)=>(wonOn(lead(b.lead))||b.start).localeCompare(wonOn(lead(a.lead))||a.start));
+ const inv=pid=>S.invoices.filter(i=>i.project===pid),rec=pid=>inv(pid).reduce((a,i)=>a+i.paid,0);
+ const all=S.projects.filter(p=>(isOwner()||visP(p)||canPage('payments'))&&lead(p.lead));
+ const canInv=isOwner()||canPage('payments');
+ return `<div class="hd"><div><h1>Converted</h1><p>Deals that are won — site visit, development team and money received</p></div>${canInv?'<div class="acts"><button class="btn pri" data-newinv="">+ New invoice</button></div>':''}</div>
+ <section class="kpis"><div class="kpi hi"><span>Converted deals</span><b>${all.length}</b><small>${sh(all.reduce((a,p)=>a+p.budget,0))} contract value</small></div><div class="kpi"><span>Site visit pending</span><b style="color:var(--warn)">${all.filter(p=>(p.visit||'Pending')==='Pending').length}</b><small>visit not done yet</small></div><div class="kpi"><span>Development not assigned</span><b style="color:var(--bad)">${all.filter(p=>!(p.devs||[]).length).length}</b><small>pick who builds it</small></div><div class="kpi"><span>Received</span><b>${sh(all.reduce((a,p)=>a+rec(p.id),0))}</b><small>token + payments so far</small></div></section>
+ <div class="tools">${srch('converted','Search client, project, sales person, developer…')}<select id="cvis" aria-label="Site visit"><option value="">Site visit: all</option>${['Pending','Done','Not needed'].map(v=>`<option ${cvis===v?'selected':''}>${v}</option>`).join('')}</select></div>
+ <div class="tbl scroll"><table class="stack"><thead><tr><th>Client</th><th>Project</th><th>Sales by</th><th>Site visit</th><th>Development by</th><th class="num">Received</th><th></th></tr></thead><tbody>
+ ${ps.map(p=>{const l=lead(p.lead),r=rec(p.id),vs=p.visit||'Pending',dv=p.devs||[],edit=isOwner()||visP(p);return `<tr><td class="click" data-lead="${l.id}"><b>${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(l.city)}${l.phone?' · '+esc(l.phone):''}</small></td><td><b>${esc(p.name)}</b><small>${esc(p.id)} · ${inr(p.budget)} · won ${fd(wonOn(l)||p.start)}</small>${p.remark?`<small class="rmk">${esc(p.remark)}</small>`:''}</td><td>${whoTag(l.owner)}</td><td>${pill(vs,VST[vs])}${p.visitOn&&vs==='Done'?`<small>${fd(p.visitOn)}</small>`:''}</td><td>${dv.length?dv.map(whoTag).join(', '):'<span class="od">Not assigned</span>'}<small>PM: ${esc(um(p.pm).n)}</small></td><td class="num">${inr(r)}<small>of ${sh(p.budget)} · ${pl(inv(p.id).length,'invoice')}</small></td><td style="white-space:nowrap">${edit?`<button class="btn sm" data-conv="${p.id}">Update</button>`:''} ${canInv?`<button class="btn sm pri" data-newinv="${p.id}">+ Invoice</button>`:''}</td></tr>`}).join('')||`<tr><td colspan="7" class="empty">${XQ.converted||cvis?'No converted deals match.':'No converted deals yet. When a lead is marked Won (100%) it shows up here.'}</td></tr>`}
+ </tbody></table></div>`;
+}
+function convForm(pid){
+ const p=S.projects.find(x=>x.id===pid);if(!p)return;const l=lead(p.lead),was=p.devs||[];
+ const f=[{k:'visit',l:'Site visit done?',v:p.visit||'Pending',o:['Pending','Done','Not needed']},{k:'visitOn',l:'Visit date',v:p.visitOn||TODAY,t:'date'},{k:'devs',l:'Development assigned to — pick one or more',v:was,m:USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),w:1}];
+ if(isOwner())f.push({k:'pm',l:'Project manager',v:p.pm,o:USERS.map(t=>[t.id,t.n])});
+ f.push({k:'remark',l:'Description / remarks',v:p.remark||'',t:'area',w:1});
+ modal('Converted deal — '+l.company,f,'Save',v=>{
+  p.visit=v.visit;p.visitOn=v.visit==='Done'?v.visitOn:'';p.devs=v.devs;p.remark=v.remark;if(v.pm)p.pm=v.pm;
+  v.devs.filter(u=>!was.includes(u)&&u!==ME.id).forEach(u=>notify(u,'lead',l.id,`${ME.n} assigned you the development of ${p.name} for ${l.company}`));
+  if(canEdit(l))log(l.id,'flag',`Converted deal updated — site visit ${v.visit.toLowerCase()}${v.devs.length?', development by '+v.devs.map(u=>um(u).n).join(', '):''}`);
+  toast('Saved');
+ });
+}
+
+/* ---------- invoices ---------- */
+const IKIND=['Token money','Advance','Milestone payment','Final payment','Other'];
+function invForm(pid){
+ const ps=S.projects.filter(p=>lead(p.lead));if(!ps.length){toast('No converted deal yet. Mark a lead Won first.');return}
+ const p0=ps.find(p=>p.id===pid)||ps[0];
+ const billed=id=>S.invoices.filter(i=>i.project===id).reduce((a,i)=>a+i.amount,0);
+ const first=!S.invoices.some(i=>i.project===p0.id);
+ modal('New invoice',[{k:'project',l:'Converted deal',v:p0.id,o:ps.map(p=>[p.id,`${lead(p.lead).company} — ${p.name} (${sh(p.budget)}, billed ${sh(billed(p.id))})`]),w:1},{k:'kind',l:'Invoice for',v:first?'Token money':'Milestone payment',o:IKIND},{k:'amount',l:'Amount (₹, incl. GST)',v:'',t:'number',r:1},{k:'label',l:'Description on invoice',v:'',w:1},{k:'date',l:'Invoice date',v:TODAY,t:'date',r:1},{k:'due',l:'Due date',v:dd(7),t:'date'},{k:'got',l:'Payment status',v:'Received',o:[['Received','Payment received — paid invoice'],['Pending','Payment pending — send for payment']]},{k:'mode',l:'Received via',v:'UPI',o:['UPI','Bank transfer','Cheque','Cash']},{k:'remark',l:'Remarks (UTR / cheque no. / note)',v:'',t:'area',w:1}],'Create invoice',v=>{
+  const amt=Number(v.amount)||0;if(amt<=0){toast('Enter the amount');$('#m_amount').focus();return false}
+  const p=S.projects.find(x=>x.id===v.project),l=lead(p.lead),got=v.got==='Received';
+  const id='INV-'+(++S.seq.I);
+  S.invoices.push({id,project:p.id,kind:v.kind,label:v.label||`${v.kind} — ${p.name}`,amount:amt,date:v.date,due:got?v.date:v.due,paid:got?amt:0,paidOn:got?v.date:'',mode:got?v.mode:'',remark:v.remark});
+  if(canEdit(l))log(l.id,'money',`Invoice ${id} — ${v.kind} ${inr(amt)}${got?' received via '+v.mode:' raised'}`);
+  if(got&&l.owner!==ME.id)notify(l.owner,'lead',l.id,`${v.kind} of ${inr(amt)} received from ${l.company}`);
+  toast(`Invoice ${id} created`);setTimeout(()=>viewInv(id),80);
+ },{after:'<p class="note-s" style="margin:4px 0 0">Make one invoice each time money comes in: first the token money, then every next payment. The invoice opens ready to print or save as PDF.</p>'});
+}
+function idoc(i){
+ const p=S.projects.find(x=>x.id===i.project),l=lead(p.lead),mode=l.city==='Dubai'?'exp':UPC.includes(l.city)?'intra':'inter';
+ const tax=mode==='exp'?i.amount:Math.round(i.amount/1.18),g=i.amount-tax;
+ const all=S.invoices.filter(x=>x.project===p.id).sort((a,b)=>(a.date+a.id).localeCompare(b.date+b.id));
+ const upto=all.slice(0,all.findIndex(x=>x.id===i.id)+1),recd=upto.reduce((a,x)=>a+x.paid,0),shown=upto.slice(-3),hid=upto.length-shown.length;
+ const by=um(l.owner);
+ const taxRows=mode==='intra'?`<tr><td>CGST @ 9%</td><td class="r">${inr(g/2)}</td></tr><tr><td>SGST @ 9%</td><td class="r">${inr(g-Math.round(g/2))}</td></tr>`:mode==='inter'?`<tr><td>IGST @ 18%</td><td class="r">${inr(g)}</td></tr>`:`<tr><td>GST — export of services under LUT</td><td class="r">${inr(0)}</td></tr>`;
+ const paid=i.paid>=i.amount;
+ return `<section class="pg inv"><div class="lh">${LOGO_SVG}<div class="co"><b>${CO.name}</b>${CO.addr}<br>${CO.email} · ${CO.phone} · ${CO.web}<br>CIN: ${CO.cin}<br><span style="white-space:nowrap">GSTIN: <span style="font-weight:700;color:#0f1f3d">${CO.gstin}</span></span></div></div>
+ <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:12px;gap:12px;flex-wrap:wrap"><div><h1>TAX INVOICE</h1><div style="color:#6b7689">${esc(i.kind||'Payment')} · ${esc(p.name)}</div></div><div class="kv"><span>Invoice no.</span><b>${esc(i.id)}</b><span>Invoice date</span><b>${fd(i.date)} ${pd(i.date).getFullYear()}</b><span>${paid?'Paid on':'Due date'}</span><b>${fd(paid?i.paidOn:i.due)} ${pd(paid?i.paidOn:i.due).getFullYear()}</b><span>Project</span><b>${esc(p.id)}</b></div></div>
+ <div class="meta"><div class="box"><span class="k">Bill to</span><b style="font-size:14px">${esc(l.company)}</b><br>${esc(l.contact)}${l.role?', '+esc(l.role):''}<br>${esc(l.city)}<br>${esc(l.email)} · ${esc(l.phone)}<br>GSTIN: <span class="blank" style="min-width:110px"></span></div><div class="box"><span class="k">Place of supply</span><b style="font-size:14px">${esc(l.city)}</b><br>${mode==='intra'?'Uttar Pradesh (intra-state)':mode==='inter'?'Inter-state supply':'Export of services'}<br><br><span class="k">Account manager</span>${esc(by.n)} · ${esc(by.email)}</div></div>
+ <table style="margin-top:12px"><thead><tr><th style="width:36px">#</th><th>Description</th><th style="width:80px">SAC</th><th class="r" style="width:130px">Amount (₹)</th></tr></thead><tbody><tr><td>1</td><td><b>${esc(i.label||i.kind)}</b><br><span style="color:#6b7689">${esc(i.kind||'Payment')} towards ${esc(p.name)} · contract value ${inr(p.budget)}</span></td><td>998314</td><td class="r">${tax.toLocaleString('en-IN')}</td></tr></tbody></table>
+ <table class="tot" style="width:min(340px,100%);margin:10px 0 0 auto"><tbody><tr><td>Taxable value</td><td class="r">${inr(tax)}</td></tr>${taxRows}<tr class="gt"><td>Invoice total</td><td class="r">${inr(i.amount)}</td></tr></tbody></table>
+ <div class="wrd"><b>Amount in words:</b> Rupees ${words(i.amount)} only</div>
+ <div class="stamp ${paid?'ok':''}">${paid?`PAID · ${fd(i.paidOn)} ${pd(i.paidOn).getFullYear()}${i.mode?' · '+esc(i.mode):''}`:i.paid?`PART PAID · ${inr(i.paid)} received · balance ${inr(i.amount-i.paid)} due by ${fd(i.due)}`:`PAYMENT DUE BY ${fd(i.due)} ${pd(i.due).getFullYear()}`}</div>
+ ${i.remark?`<p style="margin-top:10px"><b>Remarks:</b> ${esc(i.remark)}</p>`:''}
+ <h2>Payment summary — ${esc(p.name)}</h2>
+ <table><thead><tr><th>Invoice</th><th>For</th><th>Date</th><th class="r">Amount (₹)</th><th class="r">Received (₹)</th></tr></thead><tbody>${hid?`<tr><td colspan="5" style="color:#6b7689">${hid} earlier invoice${hid>1?'s':''} — ${inr(upto.slice(0,hid).reduce((a,x)=>a+x.paid,0))} received</td></tr>`:''}${shown.map(x=>`<tr><td>${esc(x.id)}</td><td>${esc(x.kind||x.label)}</td><td>${fd(x.date)}</td><td class="r">${x.amount.toLocaleString('en-IN')}</td><td class="r">${x.paid.toLocaleString('en-IN')}</td></tr>`).join('')}<tr><td colspan="4"><b>Total received so far</b> (contract value ${inr(p.budget)})</td><td class="r"><b>${recd.toLocaleString('en-IN')}</b></td></tr><tr><td colspan="4">Balance on contract</td><td class="r">${Math.max(0,p.budget-recd).toLocaleString('en-IN')}</td></tr></tbody></table>
+ <div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:end;margin-top:6px"><div><h2>Bank details</h2>
+ <div class="kv" style="row-gap:4px"><span>Account name</span><b>${CO.name}</b><span>Bank</span><span class="blank"></span><span>Account no.</span><span class="blank"></span><span>IFSC</span><span class="blank"></span></div></div>
+ <div style="text-align:right;border-top:1px solid #cbd3df;padding-top:8px">For <b>${CO.name}</b><br><br>Authorised Signatory<br><small style="color:#6b7689">Computer-generated invoice</small></div></div>
+ <div class="pf"><span>${CO.name} · GSTIN ${CO.gstin} · CIN ${CO.cin}</span><span>Invoice ${esc(i.id)}</span></div></section>`;
+}
+function viewInv(id){
+ const i=S.invoices.find(x=>x.id===id);if(!i)return;const p=S.projects.find(x=>x.id===i.project);if(!p||!lead(p.lead))return;openQ=id;
+ $('#qtitle').textContent=`${i.id} · ${lead(p.lead).company}`;
+ $('#qacts').innerHTML=`${i.paid<i.amount&&(isOwner()||canPage('payments'))?`<button class="btn ok" data-pay="${i.id}">Record payment</button>`:''}<button class="btn pri" data-act="qprint">Print / Save PDF</button>`;
+ $('#qpages').innerHTML=idoc(i);$('#qview').hidden=false;$('#qpages').scrollTop=0;
+}
+
+/* ---------- administration ---------- */
+function admin(){
+ const lab=Object.fromEntries(VIEWS.map(v=>[v[0],v[1]]));
+ return `<div class="hd"><div><h1>Administration</h1><p>Set each person's monthly target and choose which pages they can open. Owners always have full access.</p></div></div>
+ <div class="card"><h2>Targets &amp; page access</h2><div class="tbl scroll" style="border:0"><table class="adm"><thead><tr><th>Person</th><th class="num">Monthly target (₹)</th>${PAGE_KEYS.map(k=>`<th class="pc">${esc(lab[k])}</th>`).join('')}<th></th></tr></thead><tbody>
+ ${USERS.map(u=>{const own=u.role==='owner',pg=pagesOf(u);return `<tr data-urow="${u.id}"><td><div style="display:flex;gap:10px;align-items:center">${av(u.id)}<div><b>${esc(u.n)}</b><small style="display:block;color:var(--mut)">${own?esc(u.title)+' · Owner':'Employee'}</small></div></div></td><td class="num"><input type="number" min="0" step="5000" class="tgt" value="${u.t||0}" aria-label="Target for ${esc(u.n)}"></td>${PAGE_KEYS.map(k=>`<td class="pc">${own?'<span class="ck on">✓</span>':`<label class="ck"><input type="checkbox" data-pg="${k}" ${pg.includes(k)?'checked':''} aria-label="${esc(lab[k])} for ${esc(u.n)}"></label>`}</td>`).join('')}<td><button class="btn sm pri" data-usave="${u.id}">Save</button></td></tr>`}).join('')}
+ </tbody></table></div><p class="note-s">Dashboard is always on. Team &amp; targets and Administration are for owners only. Invoices &amp; payments lets a person raise invoices and record payments; Project P&amp;L shows company spend. A person who loses a page stops seeing it the next time their screen refreshes.</p></div>`;
 }
 
 /* ---------- drawer ---------- */
@@ -630,7 +731,7 @@ function drawer(id){
  ${ro?'':`<div class="dacts"><button class="btn sm" data-act="meetFor">${ic('meet',15)} Schedule meeting</button><button class="btn sm" data-act="quoteFor">${ic('quotes',15)} Create quote</button>${isOwner()?`<button class="btn sm nav2" data-act="taskFor">${ic('tasks',15)} Assign task</button>`:''}<button class="btn sm" data-act="editLead">Edit lead</button></div>
  <div class="sec"><h3>Add a note or call log</h3><div class="note"><input id="dnote" placeholder="e.g. Called, wants a demo next week" aria-label="Note"><button class="btn sm pri" data-act="addNote">Add</button></div></div>`}
  ${tk.length?`<div class="sec"><h3>Tasks</h3><div class="list">${tk.map(taskRow).join('')}</div></div>`:''}
- ${ms.length?`<div class="sec"><h3>Meetings</h3><div class="list">${ms.map(m=>`<div class="row"><div class="when"><b>${pd(m.date).getDate()}</b>${MON[pd(m.date).getMonth()]}</div><div class="t"><b>${esc(m.title)}</b><small>${esc(t12(m.time))} · ${esc(m.mode)} · by ${esc(um(m.owner).n)}${m.outcome?' · '+esc(m.outcome):''}${m.remark?' · '+esc(m.remark):''}</small></div>${pill(m.status,m.status==='Done'?'ok':'nv')}</div>`).join('')}</div></div>`:''}
+ ${ms.length?`<div class="sec"><h3>Meetings</h3><div class="list">${ms.map(m=>`<div class="row"><div class="when"><b>${pd(m.date).getDate()}</b>${MON[pd(m.date).getMonth()]}</div><div class="t"><b>${esc(m.title)}</b><small>${esc(t12(m.time))} · ${esc(m.mode)} · by ${esc(mTeam(m).map(u=>um(u).n).join(', '))}${m.outcome?' · '+esc(m.outcome):''}${m.remark?' · '+esc(m.remark):''}</small></div>${m.status==='Scheduled'&&canMeet(m)?`<button class="btn sm ghost" data-medit="${m.id}">Edit</button>`:''}${pill(m.status,m.status==='Done'?'ok':'nv')}</div>`).join('')}</div></div>`:''}
  ${qs.length?`<div class="sec"><h3>Quotations</h3><div class="list">${qs.map(q=>`<div class="row click" data-q="${q.id}"><div class="t"><b>${esc(q.id)} · ${inr(q.amount)}</b><small>Sent ${fd(q.date)} · valid till ${fd(q.valid)}</small></div>${pill(q.status)}</div>`).join('')}</div></div>`:''}
  ${p?`<div class="sec"><h3>Project</h3><div class="row"><div class="t"><b>${esc(p.name)} · ${progOf(p)}% complete</b><small>Due ${fd(p.due)} · received ${sh(S.invoices.filter(i=>i.project===p.id).reduce((a,i)=>a+i.paid,0))} of ${sh(p.budget)}</small></div>${pill(...prjSt(p))}</div></div>`:''}
  <div class="sec"><h3>Activity</h3><div class="list">${ro&&!acts.length?'<p class="empty">Notes and calls are visible to the lead owner and founders.</p>':''}${acts.map(a=>`<div class="row"><span class="dot">${ic(a.type)}</span><div class="t"><b style="white-space:normal;font-weight:500">${esc(a.text)}</b><small>${fd(a.date)} · ${esc(um(a.by).n)}</small></div></div>`).join('')}</div></div>
@@ -642,9 +743,9 @@ const closeDrawer=()=>{openLead=null;$('#drawer').classList.remove('on');if(!$('
 /* ---------- forms ---------- */
 let onSubmit=null,onCancel=null;
 function modal(title,fields,btn,fn,o={}){
- $('#mform').innerHTML=`<h2>${esc(title)}</h2>${o.html||''}${fields.length?`<div class="f">${fields.map(f=>`<label class="${f.w?'w':''}">${esc(f.l)}${f.o?`<select id="m_${f.k}">${f.o.map(x=>{const[v,t]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}" ${String(v)===String(f.v)?'selected':''}>${esc(t)}</option>`}).join('')}</select>`:f.t==='area'?`<textarea id="m_${f.k}">${esc(f.v||'')}</textarea>`:`<input id="m_${f.k}" type="${f.t||'text'}" value="${esc(f.v??'')}">`}</label>`).join('')}</div>`:''}${o.after||''}<div class="mf">${o.extra||''}<button type="button" class="btn" data-act="mclose">${esc(o.cancel||'Cancel')}</button><button class="btn pri" type="submit">${esc(btn)}</button></div>`;
+ $('#mform').innerHTML=`<h2>${esc(title)}</h2>${o.html||''}${fields.length?`<div class="f">${fields.map(f=>`<label class="${f.w?'w':''}">${esc(f.l)}${f.m?`<div class="msel" id="m_${f.k}">${f.m.map(([v,t])=>`<label class="mopt"><input type="checkbox" value="${esc(v)}" ${(f.v||[]).includes(v)?'checked':''}><span>${esc(t)}</span></label>`).join('')}</div>`:f.o?`<select id="m_${f.k}">${f.o.map(x=>{const[v,t]=Array.isArray(x)?x:[x,x];return `<option value="${esc(v)}" ${String(v)===String(f.v)?'selected':''}>${esc(t)}</option>`}).join('')}</select>`:f.t==='area'?`<textarea id="m_${f.k}">${esc(f.v||'')}</textarea>`:`<input id="m_${f.k}" type="${f.t||'text'}" value="${esc(f.v??'')}">`}</label>`).join('')}</div>`:''}${o.after||''}<div class="mf">${o.extra||''}<button type="button" class="btn" data-act="mclose">${esc(o.cancel||'Cancel')}</button><button class="btn pri" type="submit">${esc(btn)}</button></div>`;
  onCancel=o.onCancel||null;
- onSubmit=()=>{const v={};fields.forEach(f=>v[f.k]=$('#m_'+f.k).value.trim());const miss=fields.find(f=>f.r&&!v[f.k]);if(miss){$('#m_'+miss.k).focus();toast(miss.l+' is required');return}if(fn(v)===false)return;closeModal(true);save();render()};
+ onSubmit=()=>{const v={};fields.forEach(f=>v[f.k]=f.m?[...document.querySelectorAll('#m_'+f.k+' input:checked')].map(x=>x.value):$('#m_'+f.k).value.trim());const miss=fields.find(f=>f.r&&(f.m?!v[f.k].length:!v[f.k]));if(miss&&miss.m){toast('Pick at least one: '+miss.l);return}if(miss){$('#m_'+miss.k).focus();toast(miss.l+' is required');return}if(fn(v)===false)return;closeModal(true);save();render()};
  $('#modal').classList.add('on');$('#scrim').classList.add('on');setTimeout(()=>$('#mform input,#mform select,#mform textarea,#mform button[type=submit]')?.focus(),60);
 }
 function closeModal(done){$('#modal').classList.remove('on');if(!done&&onCancel){const c=onCancel;onCancel=null;c()}onCancel=null;if(!openLead)$('#scrim').classList.remove('on');setTimeout(checkPops,250);if(stale)setTimeout(()=>refresh(false),400)}
@@ -662,15 +763,28 @@ function leadForm(l){
   else{const id='L-'+(++S.seq.L);S.leads.unshift({id,...v,stage:'Lead',created:TODAY,lost:''});log(id,'flag','Lead created from '+v.source);if(v.owner!==ME.id)notify(v.owner,'lead',id,`${ME.n} assigned you a new lead: ${v.company}`);toast('Lead added: '+v.company);setTimeout(()=>drawer(id),60)}
  });
 }
-function meetForm(id){
- const l=lead(id);
- modal('Schedule meeting',[{k:'lead',l:'Lead',v:id||'',o:leadOpts(),w:1},{k:'title',l:'Agenda',v:'Requirement discussion',r:1,w:1},{k:'date',l:'Date',v:dd(1),t:'date',r:1},{k:'time',l:'Time (12 PM – 7 PM)',v:'14:00',t:'time',r:1},{k:'mode',l:'Where',v:'Google Meet',o:['Google Meet','Zoom','At client office','At CrudStudio office','Site visit','Phone call']},{k:'owner',l:'Meeting by (who will attend)',v:l?.owner||ME.id,o:USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n])},{k:'remark',l:'Description / remarks',v:'',t:'area',w:1}],'Schedule',v=>{
+function meetForm(id,m0){
+ const e=!!m0,l=lead(e?m0.lead:id);
+ const f=[{k:'lead',l:'Lead',v:e?m0.lead:(id||''),o:e?[[m0.lead,l?l.company:m0.lead]]:leadOpts(),w:1},{k:'title',l:'Agenda',v:e?m0.title:'Requirement discussion',r:1,w:1},{k:'date',l:'Date',v:e?m0.date:dd(1),t:'date',r:1},{k:'time',l:'Time (12 PM – 7 PM)',v:e?m0.time:'14:00',t:'time',r:1},{k:'mode',l:'Where',v:e?m0.mode:'Google Meet',o:['Google Meet','Zoom','At client office','At CrudStudio office','Site visit','Phone call']}];
+ if(!e||isOwner()||m0.by===ME.id)f.push({k:'team',l:'Meeting by (who will attend) — pick one or more',v:e?mTeam(m0):[l?.owner||ME.id],m:USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),r:1,w:1});
+ f.push({k:'remark',l:'Description / remarks',v:e?(m0.remark||''):'',t:'area',w:1});
+ modal(e?'Edit meeting':'Schedule meeting',f,e?'Save changes':'Schedule',v=>{
   if(!inOffice(v.time)){toast(`Pick a time between ${t12(OFFICE_IN)} and ${t12(OFFICE_OUT)} (office hours)`);$('#m_time').focus();return false}
-  S.meets.push({id:'M-'+(++S.seq.M),...v,by:ME.id,status:'Scheduled',outcome:''});
   const ll=lead(v.lead);
-  log(v.lead,'meet',`Meeting scheduled for ${fd(v.date)}, ${v.time} — ${v.title}`);
-  if(v.owner!==ME.id)notify(v.owner,'meet',v.lead,`${ME.n} scheduled a meeting for you: ${ll.company}, ${fd(v.date)} at ${v.time}`);
-  toast('Meeting scheduled');if(openLead)setTimeout(()=>drawer(openLead),60);
+  if(e){
+   const was=mTeam(m0),moved=m0.date!==v.date||m0.time!==v.time;
+   Object.assign(m0,{title:v.title,date:v.date,time:v.time,mode:v.mode,remark:v.remark});
+   if(v.team){m0.team=v.team;m0.owner=v.team[0]}
+   if(canEdit(ll))log(m0.lead,'meet',`Meeting ${moved?'rescheduled to '+fd(v.date)+', '+t12(v.time):'updated'} — ${v.title}`);
+   mTeam(m0).filter(u=>u!==ME.id).forEach(u=>notify(u,'meet',m0.lead,was.includes(u)?`${ME.n} ${moved?'rescheduled':'updated'} the meeting with ${ll.company}: ${fd(v.date)} at ${t12(v.time)}`:`${ME.n} added you to a meeting: ${ll.company}, ${fd(v.date)} at ${t12(v.time)}`));
+   toast('Meeting updated');
+  }else{
+   S.meets.push({id:'M-'+(++S.seq.M),...v,owner:v.team[0],by:ME.id,status:'Scheduled',outcome:''});
+   log(v.lead,'meet',`Meeting scheduled for ${fd(v.date)}, ${t12(v.time)} — ${v.title}`);
+   v.team.filter(u=>u!==ME.id).forEach(u=>notify(u,'meet',v.lead,`${ME.n} scheduled a meeting for you: ${ll.company}, ${fd(v.date)} at ${t12(v.time)}`));
+   toast('Meeting scheduled');
+  }
+  if(openLead)setTimeout(()=>drawer(openLead),60);
  });
 }
 function quoteForm(id,q0){
@@ -723,10 +837,9 @@ function setStage(id,s){
  const l=lead(id);if(!l||l.stage===s)return;
  const was=l.stage;l.stage=s;
  if(s==='Won'){
-  if(!prjOf(id)){const pid='P-'+(++S.seq.P);S.projects.push({id:pid,lead:id,name:l.service,start:TODAY,due:dd(75),pm:um(l.owner).role==='employee'?l.owner:'u3',budget:l.value,ms:['Discovery & scope','UI/UX design','Development','Testing & UAT','Go-live & training'].map(n=>({n,d:false}))});
-   S.invoices.push({id:'INV-'+(++S.seq.I),project:pid,label:'Advance (40%)',amount:Math.round(l.value*.4),date:TODAY,due:dd(7),paid:0,paidOn:''});}
+  if(!prjOf(id)){const pid='P-'+(++S.seq.P);S.projects.push({id:pid,lead:id,name:l.service,start:TODAY,due:dd(75),pm:um(l.owner).role==='employee'?l.owner:'u3',budget:l.value,ms:['Discovery & scope','UI/UX design','Development','Testing & UAT','Go-live & training'].map(n=>({n,d:false})),visit:'Pending',visitOn:'',devs:[],remark:''});}
   S.quotes.filter(q=>q.lead===id&&q.status!=='Rejected').forEach(q=>q.status='Accepted');
-  l.next='';log(id,'flag','Deal won — project and advance invoice created');
+  l.next='';log(id,'flag','Deal won — moved to Converted');
   USERS.filter(u=>u.id!==ME.id&&(u.role==='owner'||u.id===l.owner)).forEach(u=>notify(u.id,'won',id,`${l.company} is won — ${inr(l.value)}`));
   toast(l.company+' won · project started');
  }else if(s==='Lost'){l.lost=l.lost||'Marked lost';l.next='';S.quotes.filter(q=>q.lead===id&&q.status!=='Accepted').forEach(q=>q.status='Rejected');log(id,'flag','Marked lost');toast(l.company+' marked lost')}
@@ -803,10 +916,11 @@ $('#lform').addEventListener('submit',async e=>{
 });
 
 /* ---------- render & events ---------- */
-const R={dashboard,leads,pipeline,meetings,tasks,quotes,projects,payments,finance,attendance,team};
+const R={dashboard,leads,pipeline,meetings,tasks,quotes,converted,projects,payments,finance,attendance,team,admin};
 function cur(){const h=location.hash.slice(1);return R[h]&&allowed().some(v=>v[0]===h)?h:'dashboard'}
 function render(){
  if(!ME)return;
+ applyUcfg();
  const v=cur();nav(v);
  const fx=document.activeElement?.id,sel=document.activeElement?.selectionStart;
  $('#view').innerHTML=R[v]();
@@ -817,7 +931,7 @@ addEventListener('hashchange',()=>{if(!ME)return;closeDrawer();$('#menu').hidden
 
 document.addEventListener('click',e=>{
  if(!e.target.closest('#menu,#bell,#meBtn'))$('#menu').hidden=true;
- const t=e.target.closest('[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
+ const t=e.target.closest('[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
  if(!t||e.target.closest('select,input,label.q'))return;
  const d=t.dataset;
  if(!ME)return;
@@ -835,6 +949,12 @@ document.addEventListener('click',e=>{
  if(d.act==='checkout'){const a=attOf(ME.id,TODAY);a.out=nowHM();if(hrs(a)<HALF&&a.st!=='Leave')a.st='Half day';save();toast(`Checked out at ${a.out} · ${hrs(a).toFixed(1)} hours`);render();return}
  if(d.act==='leaveReq'){leaveForm();return}
  if(d.amon){amonth=mshift(amonth,+d.amon);render();return}
+ if(d.medit){const m=S.meets.find(x=>x.id===d.medit);if(m)meetForm(m.lead,m);return}
+ if(d.newinv!==undefined){invForm(d.newinv);return}
+ if(d.inv){viewInv(d.inv);return}
+ if(d.conv){convForm(d.conv);return}
+ if(d.tgt){const u=um(d.tgt);modal('Monthly target — '+u.n,[{k:'t',l:'Target (₹ collected per month)',v:u.t||0,t:'number',r:1}],'Save target',v=>{const b=$('#mform button[type=submit]');b.disabled=true;updUser(u.id,{t:Math.max(0,Math.round(+v.t||0))},()=>{closeModal(true);toast('Target saved for '+u.n)});return false});return}
+ if(d.usave){const row=t.closest('tr'),u=um(d.usave),patch={t:Math.max(0,Math.round(+row.querySelector('.tgt').value||0))};if(u.role!=='owner')patch.pages=[...row.querySelectorAll('[data-pg]:checked')].map(x=>x.dataset.pg);t.disabled=true;updUser(u.id,patch,()=>toast('Saved for '+u.n));return}
  if(d.attrm){const a=attOf(d.attrm,d.attday);if(!a)return;modal('Attendance remark — '+um(d.attrm).n+', '+fd(d.attday),[{k:'rm',l:'Description / remarks',v:a.rm||'',t:'area',w:1}],'Save remark',v=>{a.rm=v.rm;toast('Remark saved')});return}
  if(d.lvok||d.lvno){const x=S.leaves.find(v=>v.id===(d.lvok||d.lvno));x.status=d.lvok?'Approved':'Rejected';if(d.lvok)applyLeave(x);S.notifs.filter(n=>n.ref===x.id).forEach(n=>n.read=true);notify(x.uid,'leave',x.id,`${ME.n} ${d.lvok?'approved':'rejected'} your ${x.type.toLowerCase()} for ${fd(x.from)}${x.to!==x.from?' – '+fd(x.to):''}`);save();toast('Leave '+x.status.toLowerCase());render();return}
  if(d.act==='fall'){fall=!fall;render();return}
@@ -873,7 +993,7 @@ document.addEventListener('click',e=>{
  if(d.done){const m=S.meets.find(x=>x.id===d.done);modal('Meeting outcome',[{k:'outcome',l:'What was decided?',v:'Requirements clear, send proposal',t:'area',w:1},{k:'next',l:'Next follow-up',v:dd(2),t:'date'}],'Mark done',v=>{m.status='Done';m.outcome=v.outcome;const l=lead(m.lead);if(l&&canEdit(l)&&OPEN.includes(l.stage)){l.next=v.next;if(l.stage==='Lead')l.stage='Meeting'}log(m.lead,'meet','Meeting done — '+v.outcome);toast('Meeting marked done')});return}
  if(d.qa){const q=S.quotes.find(x=>x.id===d.qa);q.status='Accepted';setStage(q.lead,'Won');if(openQ)viewQuote(q.id);render();return}
  if(d.qr){const q=S.quotes.find(x=>x.id===d.qr);q.status='Rejected';log(q.lead,'mail',q.id+' rejected by client');save();toast(q.id+' marked rejected');render();return}
- if(d.pay){const i=S.invoices.find(x=>x.id===d.pay);modal('Record payment — '+i.id,[{k:'amt',l:'Amount received (₹)',v:i.amount-i.paid,t:'number',r:1},{k:'on',l:'Received on',v:TODAY,t:'date'},{k:'mode',l:'Mode',v:'Bank transfer',o:['Bank transfer','UPI','Cheque','Cash']},{k:'remark',l:'Remarks (UTR / cheque no. / note)',v:'',t:'area',w:1}],'Save payment',v=>{const a=Math.min(Number(v.amt)||0,i.amount-i.paid);i.paid+=a;i.paidOn=v.on;if(v.remark)i.remark=(i.remark?i.remark+' · ':'')+`${fd(v.on)}: ${v.remark}`;const p=S.projects.find(x=>x.id===i.project);log(p.lead,'money',`Payment ${inr(a)} received via ${v.mode} for ${i.id}`);const ow=lead(p.lead).owner;if(ow!==ME.id)notify(ow,'lead',p.lead,`Payment of ${inr(a)} received from ${lead(p.lead).company}`);toast(inr(a)+' recorded')});return}
+ if(d.pay){const i=S.invoices.find(x=>x.id===d.pay);modal('Record payment — '+i.id,[{k:'amt',l:'Amount received (₹)',v:i.amount-i.paid,t:'number',r:1},{k:'on',l:'Received on',v:TODAY,t:'date'},{k:'mode',l:'Mode',v:'Bank transfer',o:['Bank transfer','UPI','Cheque','Cash']},{k:'remark',l:'Remarks (UTR / cheque no. / note)',v:'',t:'area',w:1}],'Save payment',v=>{const a=Math.min(Number(v.amt)||0,i.amount-i.paid);i.paid+=a;i.paidOn=v.on;i.mode=v.mode;if(v.remark)i.remark=(i.remark?i.remark+' · ':'')+`${fd(v.on)}: ${v.remark}`;const p=S.projects.find(x=>x.id===i.project);log(p.lead,'money',`Payment ${inr(a)} received via ${v.mode} for ${i.id}`);const ow=lead(p.lead).owner;if(ow!==ME.id)notify(ow,'lead',p.lead,`Payment of ${inr(a)} received from ${lead(p.lead).company}`);toast(inr(a)+' recorded');if(openQ===i.id)setTimeout(()=>viewInv(i.id),60)});return}
  if(d.bill){const p=S.projects.find(x=>x.id===d.bill);const billed=S.invoices.filter(i=>i.project===p.id).reduce((a,i)=>a+i.amount,0);if(billed>=p.budget){toast('The full contract value is already billed');return}modal('Raise invoice — '+p.name,[{k:'label',l:'Milestone',v:'Milestone payment',r:1,w:1},{k:'amount',l:'Amount (₹)',v:Math.min(p.budget-billed,Math.round(p.budget*.4)),t:'number',r:1},{k:'due',l:'Due date',v:dd(15),t:'date'},{k:'remark',l:'Description / remarks',v:'',t:'area',w:1}],'Raise invoice',v=>{S.invoices.push({id:'INV-'+(++S.seq.I),project:p.id,label:v.label,amount:Math.min(Number(v.amount),p.budget-billed),date:TODAY,due:v.due,paid:0,paidOn:'',remark:v.remark});log(p.lead,'money','Invoice raised — '+v.label);toast('Invoice raised')});return}
  if(d.lead){drawer(d.lead);return}
 });
@@ -896,6 +1016,7 @@ document.addEventListener('change',e=>{
  if(t.id==='lfu'){F.fu=t.value;render()}
  if(t.id==='lsort'){F.sort=t.value;render()}
  if(t.id==='mwho'){mwho=t.value;render()}
+ if(t.id==='cvis'){cvis=t.value;render()}
  if(t.id==='tow'){towner=t.value;render()}
  if(t.id==='adate'){adate=t.value||TODAY;amonth=adate.slice(0,7);render()}
  if(t.id==='fproj'){fproj=t.value;render()}

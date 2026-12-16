@@ -1,5 +1,5 @@
 import 'server-only';
-import { tx, User } from './db';
+import { tx, User, hasPage } from './db';
 import { COLLS, Coll, toDb, toClient, norm, select, upsert, removeIds, maxNum } from './collections';
 import { HttpError } from './http';
 
@@ -79,14 +79,16 @@ export async function applyChanges(me: User, changes: Changes) {
     // leads this person works on without owning them: tasks given to them, their meetings, projects they run
     const linked = new Set<string>([
       ...(await select('tasks', 'assignee_id = $1', [uid])).map(t => t.leadId),
-      ...(await select('meets', 'owner_id = $1', [uid])).map(m => m.leadId),
-      ...(await select('projects', 'pm_id = $1', [uid])).map(p => p.leadId)]);
+      ...(await select('meets', 'owner_id = $1 OR team ? $1', [uid])).map(m => m.leadId),
+      ...(await select('projects', 'pm_id = $1 OR devs ? $1', [uid])).map(p => p.leadId)]);
     const canNote = (leadId: string) => mine(leadId) || linked.has(leadId);
-    const projVisible = (p: Row) => p && (p.pm === uid || mine(String(p.lead)));
+    const projVisible = (p: Row) => p && (p.pm === uid || mine(String(p.lead)) || (p.devs || []).includes(uid));
+    const payments = hasPage(me, 'payments'), finance = hasPage(me, 'finance');
+    const inTeam = (m: Row) => (Array.isArray(m.team) && m.team.length ? m.team : [m.owner]).includes(uid);
 
     for (const c of COLLS) {
       const ch = changes[c]; if (!ch) continue;
-      if (ch.del?.length) deny('You do not have permission to delete records.');
+      if (ch.del?.length && !(c === 'expenses' && finance)) deny('You do not have permission to delete records.');
       for (const r of ch.up || []) {
         const old = existing[c]!.get(String(r.id));
         switch (c) {
@@ -100,24 +102,26 @@ export async function applyChanges(me: User, changes: Changes) {
           case 'meets':
             // anyone can be put on a meeting; employees schedule only for their own leads,
             // and update only meetings they scheduled or attend (without moving them to another lead/person)
-            if (old ? !((old.owner === uid || old.by === uid) && r.owner === old.owner && r.by === old.by && r.lead === old.lead)
-                    : !(mine(r.lead) && r.by === uid)) deny('You can only schedule meetings for your own leads.');
-            if (!old && !(r.time >= '12:00' && r.time <= '19:00')) deny('Meetings must be between 12 PM and 7 PM (office hours).');
+            // attendees can edit time/place/notes; only the person who scheduled it can change who attends
+            if (old ? !((inTeam(old) || old.by === uid) && r.by === old.by && r.lead === old.lead && (old.by === uid || JSON.stringify(r.team) === JSON.stringify(old.team)) && Array.isArray(r.team) && r.team.length)
+                    : !(mine(r.lead) && r.by === uid && Array.isArray(r.team) && r.team.length)) deny('You can only schedule meetings for your own leads.');
+            if ((!old || r.time !== old.time) && !(r.time >= '12:00' && r.time <= '19:00')) deny('Meetings must be between 12 PM and 7 PM (office hours).');
             break;
           case 'quotes':
             if (!mine(r.lead)) deny('You can only make quotations for your own leads.');
             break;
           case 'projects':
-            if (old) { if (!projVisible(old) || !same(c, r, old, ['ms'])) deny('You can only update milestones on your projects.'); }
+            if (old) { if (!(projVisible(old) || payments) || !same(c, r, old, ['ms', 'visit', 'visitOn', 'devs', 'remark'])) deny('You can only update milestones, site visit and development team on your projects.'); }
             else if (!mine(r.lead) || leadStage.get(r.lead) !== 'Won') deny('Projects start only when your deal is won.');
             break;
           case 'invoices': {
             const p = projIn.get(String(r.project));
+            if (payments) break; // granted Invoices & payments in Administration
             if (old || !p || existing.projects?.get(String(p.id)) || Number(r.paid) !== 0) deny('Only owners can raise invoices or record payments.');
             break;
           }
           case 'expenses':
-            deny('Only owners can record expenses.');
+            if (!finance) deny('Only owners can record expenses.');
             break;
           case 'tasks':
             if (!old || old.assignee !== uid || !same(c, r, old, ['status', 'updated'])) deny('You can only update the status of your own tasks.');
