@@ -13,12 +13,12 @@ const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(x => s(x, 40))
 const ts = (v: unknown) => { const x = Number(v); return new Date(Number.isFinite(x) && x > 0 ? x : Date.now()); };
 const ms = (d: Date) => d.getTime();
 
-export const COLLS = ['leads', 'acts', 'meets', 'quotes', 'projects', 'invoices', 'expenses', 'tasks', 'notifs', 'leaves', 'att'] as const;
+export const COLLS = ['leads', 'acts', 'meets', 'quotes', 'projects', 'invoices', 'expenses', 'tasks', 'notifs', 'leaves', 'att', 'pnotes'] as const;
 export type Coll = typeof COLLS[number];
 
 export const TABLE: Record<Coll, string> = {
   leads: 'leads', acts: 'activities', meets: 'meetings', quotes: 'quotes', projects: 'projects', invoices: 'invoices',
-  expenses: 'expenses', tasks: 'tasks', notifs: 'notifications', leaves: 'leaves', att: 'attendance',
+  expenses: 'expenses', tasks: 'tasks', notifs: 'notifications', leaves: 'leaves', att: 'attendance', pnotes: 'private_notes',
 };
 const snake = (k: string) => k.replace(/[A-Z]/g, m => '_' + m.toLowerCase());
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
@@ -60,7 +60,7 @@ export async function maxNum(c: Coll, prefix: string, db?: Db) {
 }
 
 export const toDb: Record<Coll, (o: Row) => Row> = {
-  leads: o => ({ id: s(o.id, 40), company: s(o.company, 200), contact: s(o.contact, 200), role: s(o.role, 120), phone: s(o.phone, 40), email: s(o.email, 200), city: s(o.city, 80), source: s(o.source, 60), service: s(o.service, 120), value: n(o.value), stage: s(o.stage, 20), ownerId: s(o.owner, 40), created: s(o.created, 10), next: s(o.next, 10), lost: s(o.lost, 200), remark: s(o.remark, 2000) }),
+  leads: o => ({ id: s(o.id, 40), company: s(o.company, 200), contact: s(o.contact, 200), role: s(o.role, 120), phone: s(o.phone, 40), email: s(o.email, 200), city: s(o.city, 80), source: s(o.source, 60), service: s(o.service, 120), value: n(o.value), stage: s(o.stage, 20), ownerId: s(o.owner, 40), created: s(o.created, 10), next: s(o.next, 10), lost: s(o.lost, 200), remark: s(o.remark, 2000), nextNote: s(o.nextNote, 500) }),
   acts: o => ({ id: s(o.id, 40), leadId: s(o.lead, 40), type: s(o.type, 20), text: s(o.text, 1000), date: s(o.date, 10), byId: s(o.by, 40) }),
   meets: o => ({ id: s(o.id, 40), leadId: s(o.lead, 40), title: s(o.title, 300), date: s(o.date, 10), time: s(o.time, 5), mode: s(o.mode, 80), ownerId: s((Array.isArray(o.team) && o.team[0]) || o.owner, 40), team: ids(Array.isArray(o.team) && o.team.length ? o.team : [o.owner]), byId: s(o.by || o.owner, 40), status: s(o.status, 20), outcome: s(o.outcome, 1000), remark: s(o.remark, 2000) }),
   quotes: o => ({ id: s(o.id, 40), leadId: s(o.lead, 40), item: s(o.item, 200), amount: n(o.amount), date: s(o.date, 10), valid: s(o.valid, 10), status: s(o.status, 20), weeks: n(o.weeks) || 10, disc: f(o.disc), support: s(o.support, 40), notes: s(o.notes, 2000), items: Array.isArray(o.items) ? o.items.slice(0, 60).map((i: Row) => ({ d: s(i.d, 300), q: f(i.q), r: f(i.r) })) : null, byId: o.by ? s(o.by, 40) : null }),
@@ -71,10 +71,11 @@ export const toDb: Record<Coll, (o: Row) => Row> = {
   notifs: o => ({ id: s(o.id, 40), toId: s(o.to, 40), kind: s(o.kind, 20), ref: s(o.ref, 40), text: s(o.text, 500), at: ts(o.at), read: !!o.read }),
   leaves: o => ({ id: s(o.id, 40), userId: s(o.uid, 40), fromDate: s(o.from, 10), toDate: s(o.to, 10), type: s(o.type, 40), reason: s(o.reason, 500), status: s(o.status, 20), at: ts(o.at) }),
   att: o => { const [u, d] = s(o.id, 60).split('|'); return { id: `${u}|${d}`, userId: u, date: d, checkIn: s(o.in, 5), checkOut: s(o.out, 5), status: s(o.st, 20), remark: s(o.rm, 1000) }; },
+  pnotes: o => ({ id: s(o.id, 60), userId: s(o.uid, 40), title: s(o.title, 200), text: s(o.text, 20000), color: /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#ffffff', pin: !!o.pin, createdAt: ts(o.created), updatedAt: ts(o.updated) }),
 };
 
 export const toClient: Record<Coll, (r: Row) => Row> = {
-  leads: r => ({ id: r.id, company: r.company, contact: r.contact, role: r.role, phone: r.phone, email: r.email, city: r.city, source: r.source, service: r.service, value: r.value, stage: r.stage, owner: r.ownerId, created: r.created, next: r.next, lost: r.lost, remark: r.remark ?? '' }),
+  leads: r => ({ id: r.id, company: r.company, contact: r.contact, role: r.role, phone: r.phone, email: r.email, city: r.city, source: r.source, service: r.service, value: r.value, stage: r.stage, owner: r.ownerId, created: r.created, next: r.next, lost: r.lost, remark: r.remark ?? '', nextNote: r.nextNote ?? '' }),
   acts: r => ({ id: r.id, lead: r.leadId, type: r.type, text: r.text, date: r.date, by: r.byId }),
   meets: r => ({ id: r.id, lead: r.leadId, title: r.title, date: r.date, time: r.time, mode: r.mode, owner: r.ownerId, team: Array.isArray(r.team) && r.team.length ? r.team : [r.ownerId], by: r.byId || r.ownerId, status: r.status, outcome: r.outcome, remark: r.remark ?? '' }),
   quotes: r => { const q: Row = { id: r.id, lead: r.leadId, item: r.item, amount: r.amount, date: r.date, valid: r.valid, status: r.status, weeks: r.weeks, disc: r.disc, support: r.support, notes: r.notes }; if (r.items) q.items = r.items; if (r.byId) q.by = r.byId; return q; },
@@ -85,6 +86,7 @@ export const toClient: Record<Coll, (r: Row) => Row> = {
   notifs: r => ({ id: r.id, to: r.toId, kind: r.kind, ref: r.ref, text: r.text, at: ms(r.at), read: r.read }),
   leaves: r => ({ id: r.id, uid: r.userId, from: r.fromDate, to: r.toDate, type: r.type, reason: r.reason, status: r.status, at: ms(r.at) }),
   att: r => ({ id: r.id, in: r.checkIn, out: r.checkOut, st: r.status, ...(r.remark ? { rm: r.remark } : {}) }),
+  pnotes: r => ({ id: r.id, uid: r.userId, title: r.title, text: r.text, color: r.color, pin: r.pin, created: ms(r.createdAt), updated: ms(r.updatedAt) }),
 };
 
 /** Comparable form of a client record (key order and types normalised through the DB shape). */

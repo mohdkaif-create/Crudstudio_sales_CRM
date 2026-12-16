@@ -133,6 +133,12 @@ button{cursor:pointer}
 .tools input{flex:1;min-width:200px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .tools .xq{flex:1;min-width:200px;max-width:420px}
+.fug h2 .bad{color:var(--bad)}.fug h2 .acc{color:var(--acc)}.fug h2 .mut{color:var(--mut)}.fug h2 small{font-size:13px;color:var(--mut);font-weight:500;margin-left:6px}
+.furow{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.furow:first-child{border-top:0}.furow .t small{display:block}.fun{display:block;color:var(--ink)!important;font-size:12.5px;margin-top:2px}
+.fud b{display:block;font-size:13.5px}.fud small{color:var(--mut);font-size:12px}.fud.od b,.fud.od small{color:var(--bad)}.fua{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.fucount{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--bad);color:#fff;font-size:12px;margin-left:6px}
+@media(max-width:700px){.furow{grid-template-columns:minmax(0,1fr) auto}.fua{grid-column:1/-1;justify-content:flex-start}}
+.notes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}.note-c{border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-height:150px;color:#0f1f3d}.note-c .nh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.note-c .nh span{font-size:12px;color:#6b7689;white-space:nowrap}.note-c p{margin:0;white-space:pre-wrap;font-size:14px;line-height:1.5;flex:1;word-break:break-word}.note-c .na{display:flex;gap:4px;flex-wrap:wrap}.btn.danger{color:var(--bad)}
 .msel{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0}.mopt{display:inline-flex!important;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13.5px;cursor:pointer;background:var(--card);flex-direction:row!important}.mopt input{width:auto!important;height:auto!important;margin:0}.mopt:has(input:checked){border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--card));font-weight:600}
 .avs{display:inline-flex}.avs>*+*{margin-left:-8px}
 .stamp{margin:14px 0 4px;display:block;width:fit-content;border:2px solid #b45309;color:#b45309;border-radius:6px;padding:6px 12px;font-weight:700;letter-spacing:.04em;font-size:12px}.stamp.ok{border-color:#15803d;color:#15803d}

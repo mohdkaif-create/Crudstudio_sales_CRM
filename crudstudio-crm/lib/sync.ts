@@ -61,6 +61,18 @@ export async function applyChanges(me: User, changes: Changes) {
     for (const c of COLLS) for (const r of changes[c]?.up || []) if (remap.has(r.id)) existing[c]!.delete(r.id);
   }
 
+  // ---- private notes: everyone (owners too) can only touch their own ----
+  if (changes.pnotes) {
+    for (const r of changes.pnotes.up || []) {
+      const old = existing.pnotes!.get(String(r.id));
+      if (r.uid !== me.id || (old && old.uid !== me.id)) deny('Notes are private to the person who wrote them.');
+    }
+    for (const id of changes.pnotes.del || []) {
+      const old = existing.pnotes!.get(String(id));
+      if (old && old.uid !== me.id) deny('Notes are private to the person who wrote them.');
+    }
+  }
+
   // ---- permission checks for employees ----
   if (!owner) {
     const uid = me.id;
@@ -88,9 +100,11 @@ export async function applyChanges(me: User, changes: Changes) {
 
     for (const c of COLLS) {
       const ch = changes[c]; if (!ch) continue;
-      if (ch.del?.length && !(c === 'expenses' && finance)) deny('You do not have permission to delete records.');
+      if (ch.del?.length && !(c === 'expenses' && finance) && c !== 'pnotes' && !(c === 'meets' && ch.del.every(id => existing.meets!.get(String(id))?.by === uid)))
+        deny('You do not have permission to delete records.');
       for (const r of ch.up || []) {
         const old = existing[c]!.get(String(r.id));
+        if (c === 'pnotes') continue;
         switch (c) {
           case 'leads':
             if (!STAGES.includes(r.stage)) deny('Unknown stage.');
