@@ -362,7 +362,7 @@ function applyUcfg(){const c=S&&S.ucfg;if(!c)return;USERS.forEach(u=>{const x=c[
 function updUser(id,patch,done){api('/api/admin/users',{id,...patch}).then(r=>{setUsers(r.users);const me=r.users.find(u=>u.id===ME.id);if(me)Object.assign(ME,me);render();done&&done()}).catch(x=>{if(!x.quiet)toast(x.message);render()})}
 const F0=()=>({q:'',stage:'',owner:'',source:'',service:'',city:'',fu:'',sort:'next'});
 let mwho='';
-let F=F0(),mtab='up',ttab='open',towner='',XQ={notes:'',meetings:'',tasks:'',quotes:'',projects:'',pipeline:'',converted:''},showLost=false;
+let F=F0(),mtab='cal',ttab='open',towner='',XQ={notes:'',meetings:'',tasks:'',quotes:'',projects:'',pipeline:'',converted:''},showLost=false;
 const has=(q,...v)=>!q||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
 const srch=(k,ph)=>`<input class="xq" data-xq="${k}" id="xq_${k}" type="search" placeholder="${esc(ph)}" value="${esc(XQ[k])}" aria-label="Search">`;
 /* lead stage tabs: '' = active (20–80%), 'all', or one stage */
@@ -499,13 +499,28 @@ function pipeline(){
  <div class="ft"><small class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?'Follow-up '+fd(l.next):s==='Won'?'Project started':s==='Lost'?esc(l.lost):''}</small><select data-move="${l.id}" aria-label="Move ${esc(l.company)}">${STAGES.map(x=>`<option value="${x}" ${x===s?'selected':''}>${esc(SL(x))}</option>`).join('')}</select></div></div>`).join('')}</div>`}).join('')}</div>`;
 }
 
+const mRow=m=>{const l=lead(m.lead)||{company:'(deleted lead)',contact:''};return `<div class="row"><div class="when"><b style="font-size:14px">${esc(t12(m.time))}</b></div><div class="t click" data-lead="${m.lead}" style="cursor:pointer"><b>${esc(m.title)} — ${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(m.mode)}${m.outcome?' · '+esc(m.outcome):''}</small><small class="who">Meeting by <b>${teamTag(m)}</b> · Scheduled by <b>${m.by?whoTag(m.by):'—'}</b></small>${m.remark?`<small class="rmk">${esc(m.remark)}</small>`:''}</div><span class="avs">${mTeam(m).slice(0,3).map(av).join('')}</span>${m.status==='Scheduled'?(canMeet(m)?`<button class="btn sm ghost" data-medit="${m.id}">Edit</button><button class="btn sm ghost" data-mres="${m.id}">Reschedule</button>${canDelM(m)?`<button class="btn sm ghost danger" data-mdel="${m.id}" aria-label="Delete meeting">Delete</button>`:''}<button class="btn sm" data-done="${m.id}">Mark done</button>`:pill('Scheduled','nv')):pill('Done','ok')}</div>`};
+let mcal=TODAY.slice(0,7),mday=TODAY;
+function meetCal(all){
+ const [y,mo]=mcal.split('-').map(Number),first=new Date(y,mo-1,1),days=new Date(y,mo,0).getDate(),lead0=(first.getDay()+6)%7;
+ const by={};all.forEach(m=>(by[m.date]=by[m.date]||[]).push(m));
+ const cells=[];for(let k=0;k<lead0;k++)cells.push('<div class="cd2 out"></div>');
+ for(let d=1;d<=days;d++){const key=`${mcal}-${pad(d)}`,ms=by[key]||[],cls=[key===TODAY?'today':'',key===mday?'sel':'',isSun(key)?'sun':''].join(' ');
+  cells.push(`<button class="cd2 ${cls}" data-mday="${key}" aria-label="${fd(key)}: ${pl(ms.length,'meeting')}"><span class="dn">${d}</span>${ms.slice(0,3).map(m=>{const st=m.status==='Done'?'done':diff(m.date)<0?'miss':'up';return `<span class="mc ${st}"><i>${esc(t12(m.time).replace(':00',''))}</i> ${esc((lead(m.lead)||{}).company||'')}</span>`}).join('')}${ms.length>3?`<span class="more">+${ms.length-3} more</span>`:''}${ms.length?`<span class="dots">${ms.map(m=>`<s class="${m.status==='Done'?'done':diff(m.date)<0?'miss':'up'}"></s>`).join('')}</span>`:''}</button>`)}
+ while(cells.length%7)cells.push('<div class="cd2 out"></div>');
+ const sel=(by[mday]||[]).slice().sort((a,b)=>a.time.localeCompare(b.time));
+ const mon=all.filter(m=>m.date.startsWith(mcal));
+ return `<div class="card calc"><div class="calh"><button class="btn sm ghost" data-mcal="-1" aria-label="Previous month">‹</button><h2>${['January','February','March','April','May','June','July','August','September','October','November','December'][mo-1]} ${y}</h2><button class="btn sm ghost" data-mcal="1" aria-label="Next month">›</button><button class="btn sm" data-mcal="0">Today</button><span class="leg"><span class="mc up">Upcoming</span><span class="mc done">Done</span><span class="mc miss">Missed</span> · ${pl(mon.length,'meeting')} this month (${mon.filter(m=>m.status==='Done').length} done)</span></div>
+ <div class="calg">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="wd">${d}</div>`).join('')}${cells.join('')}</div></div>
+ <div class="card"><h2>${WD[pd(mday).getDay()]}, ${fd(mday)} ${pd(mday).getFullYear()}${mday===TODAY?' · Today':''} <small style="color:var(--mut);font-weight:500">${pl(sel.length,'meeting')}</small></h2><div class="list">${sel.map(mRow).join('')||'<p class="empty">No meetings on this day.</p>'}</div></div>`;
+}
 function meetings(){
  const all=S.meets.filter(m=>(!mwho||(mwho==='me'?inMeet(m)||m.by===ME.id:inMeet(m,mwho)))&&has(XQ.meetings,m.title,m.mode,m.outcome,m.remark,m.id,lead(m.lead)?.company,lead(m.lead)?.contact,mTeam(m).map(u=>um(u).n).join(' '),m.by?um(m.by).n:'')).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
  const list=mtab==='up'?all.filter(m=>m.status==='Scheduled'):all.filter(m=>m.status==='Done').reverse();
  const groups={};list.forEach(m=>(groups[m.date]=groups[m.date]||[]).push(m));
  return `<div class="hd"><div><h1>Meetings</h1><p>${all.filter(m=>m.status==='Scheduled'&&m.date===TODAY).length} today · ${all.filter(m=>m.status==='Scheduled'&&m.date>=TODAY&&m.date<=weekEnd).length} in the next 7 days · ${all.filter(m=>m.status==='Done').length} completed</p></div><div class="acts"><button class="btn pri" data-act="newMeet">+ Schedule meeting</button></div></div>
- <div class="tools" style="justify-content:space-between"><div class="tabs" style="border:0"><button class="${mtab==='up'?'on':''}" data-mtab="up">Upcoming</button><button class="${mtab==='past'?'on':''}" data-mtab="past">Completed</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;justify-content:flex-end">${srch('meetings','Search meetings…')}<select id="mwho" aria-label="Meeting by"><option value="">Everyone's meetings</option><option value="me" ${mwho==='me'?'selected':''}>My meetings</option>${USERS.map(u=>`<option value="${u.id}" ${mwho===u.id?'selected':''}>Meeting by ${esc(u.n)}</option>`).join('')}</select></div></div>
- <div class="card"><div class="list">${Object.entries(groups).map(([d,ms])=>`<div class="day">${diff(d)===0?'Today · ':diff(d)===1?'Tomorrow · ':''}${WD[pd(d).getDay()]}, ${fd(d)}${mtab==='up'&&diff(d)<0?' · <span class="od">missed</span>':''}</div>${ms.map(m=>{const l=lead(m.lead);return `<div class="row"><div class="when"><b style="font-size:14px">${esc(t12(m.time))}</b></div><div class="t click" data-lead="${m.lead}" style="cursor:pointer"><b>${esc(m.title)} — ${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(m.mode)}${m.outcome?' · '+esc(m.outcome):''}</small><small class="who">Meeting by <b>${teamTag(m)}</b> · Scheduled by <b>${m.by?whoTag(m.by):'—'}</b></small>${m.remark?`<small class="rmk">${esc(m.remark)}</small>`:''}</div><span class="avs">${mTeam(m).slice(0,3).map(av).join('')}</span>${m.status==='Scheduled'?(canMeet(m)?`<button class="btn sm ghost" data-medit="${m.id}">Edit</button><button class="btn sm ghost" data-mres="${m.id}">Reschedule</button>${canDelM(m)?`<button class="btn sm ghost danger" data-mdel="${m.id}" aria-label="Delete meeting">Delete</button>`:''}<button class="btn sm" data-done="${m.id}">Mark done</button>`:pill('Scheduled','nv')):pill('Done','ok')}</div>`}).join('')}`).join('')||'<p class="empty">Nothing here yet.</p>'}</div></div>`;
+ <div class="tools" style="justify-content:space-between"><div class="tabs" style="border:0"><button class="${mtab==='cal'?'on':''}" data-mtab="cal">Calendar</button><button class="${mtab==='up'?'on':''}" data-mtab="up">Upcoming</button><button class="${mtab==='past'?'on':''}" data-mtab="past">Completed</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;justify-content:flex-end">${srch('meetings','Search meetings…')}<select id="mwho" aria-label="Meeting by"><option value="">Everyone's meetings</option><option value="me" ${mwho==='me'?'selected':''}>My meetings</option>${USERS.map(u=>`<option value="${u.id}" ${mwho===u.id?'selected':''}>Meeting by ${esc(u.n)}</option>`).join('')}</select></div></div>
+ ${mtab==='cal'?meetCal(all):`<div class="card"><div class="list">${Object.entries(groups).map(([d,ms])=>`<div class="day">${diff(d)===0?'Today · ':diff(d)===1?'Tomorrow · ':''}${WD[pd(d).getDay()]}, ${fd(d)}${mtab==='up'&&diff(d)<0?' · <span class="od">missed</span>':''}</div>${ms.map(mRow).join('')}`).join('')||'<p class="empty">Nothing here yet.</p>'}</div></div>`}`;
 }
 
 function tasks(){
@@ -990,7 +1005,7 @@ addEventListener('hashchange',()=>{if(!ME)return;closeDrawer();$('#menu').hidden
 
 document.addEventListener('click',e=>{
  if(!e.target.closest('#menu,#bell,#meBtn'))$('#menu').hidden=true;
- const t=e.target.closest('[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
+ const t=e.target.closest('[data-mcal],[data-mday],[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
  if(!t||e.target.closest('select,input,label.q'))return;
  const d=t.dataset;
  if(!ME)return;
@@ -1062,6 +1077,8 @@ document.addEventListener('click',e=>{
  if(d.tdone){setTask(d.tdone,'Done');render();return}
  if(d.setstage){nextStep(openLead,d.setstage);return}
  if(d.nstep){nextStep(d.nstep);return}
+ if(d.mcal!==undefined){if(d.mcal==='0'){mcal=TODAY.slice(0,7);mday=TODAY}else{mcal=mshift(mcal,+d.mcal);mday=mcal===TODAY.slice(0,7)?TODAY:mcal+'-01'}render();return}
+ if(d.mday){mday=d.mday;render();setTimeout(()=>document.querySelector('.calc')?.nextElementSibling?.scrollIntoView({behavior:'smooth',block:'nearest'}),50);return}
  if(d.fudate){const l=lead(d.fudate);if(!l||!canEdit(l))return;modal('Follow-up date — '+l.company,[{k:'next',l:'Next follow-up',v:l.next||dd(1),t:'date',r:1},{k:'nextNote',l:'Follow-up about',v:l.nextNote||'',w:1}],'Save',v=>{l.next=v.next;l.nextNote=v.nextNote;log(l.id,'flag',`Follow-up moved to ${fd(v.next)}${v.nextNote?' — '+v.nextNote:''}`);toast('Follow-up set for '+fd(v.next))});return}
  if(d.stage!==undefined){F.stage=d.stage;render();return}
  if(d.mtab){mtab=d.mtab;render();return}
