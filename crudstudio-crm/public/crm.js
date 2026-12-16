@@ -86,9 +86,9 @@ function seed(){
   if(st==='Won'){const w=D.acts.find(a=>a.lead===id&&a.text.startsWith('Deal won'));if(w)w.date=dd(-wonAgo)}
   if(si>=2&&si<=5){
    const md=st==='Meeting'?ri(-1,9):si<5?ri(-12,-2):-age+5;
-   D.meets.push({id:'M-'+(++D.seq.M),lead:id,title:st==='Meeting'?'Requirement discussion':'Discovery meeting',date:dd(st==='Meeting'?Math.max(1,md):md),time:pick(['10:30','11:00','12:30','15:00','16:30','17:30']),mode:pick(['Google Meet','At client office','At CrudStudio office','Site visit']),owner,status:st==='Meeting'?'Scheduled':'Done',outcome:st==='Meeting'?'':'Requirements captured, proposal to follow'});
+   D.meets.push({id:'M-'+(++D.seq.M),lead:id,title:st==='Meeting'?'Requirement discussion':'Discovery meeting',date:dd(st==='Meeting'?Math.max(1,md):md),time:pick(['12:30','13:00','14:30','15:00','16:30','17:30']),mode:pick(['Google Meet','At client office','At CrudStudio office','Site visit']),owner,by:owner,remark:'',status:st==='Meeting'?'Scheduled':'Done',outcome:st==='Meeting'?'':'Requirements captured, proposal to follow'});
   }
-  if((st==='Proposal'||st==='Negotiation')&&r()<.7)D.meets.push({id:'M-'+(++D.seq.M),lead:id,title:st==='Proposal'?'Proposal walkthrough':'Final pricing discussion',date:dd(ri(1,10)),time:pick(['11:30','14:00','16:00','18:00']),mode:pick(['Google Meet','At client office','Zoom']),owner,status:'Scheduled',outcome:''});
+  if((st==='Proposal'||st==='Negotiation')&&r()<.7)D.meets.push({id:'M-'+(++D.seq.M),lead:id,title:st==='Proposal'?'Proposal walkthrough':'Final pricing discussion',date:dd(ri(1,10)),time:pick(['12:30','14:00','16:00','18:00']),mode:pick(['Google Meet','At client office','Zoom']),owner,by:'u1',remark:'',status:'Scheduled',outcome:''});
   if(si>=3){
    const qd=dd(Math.min(-1,-age+ri(6,12)));
    const amt=st==='Negotiation'?Math.round(value*.93/1000)*1000:value;
@@ -125,6 +125,9 @@ function seed(){
   if(st==='Done'&&k<12)D.notifs.push({id:'N'+(++D.seq.N),to:by,kind:'task',ref:t.id,text:`${um(asg).n} completed: ${t.title}`,at:created+3.6e6,read:false});
  });
  D.leads.forEach(l=>{if(l.stage==='New'||l.stage==='Contacted')l.stage='Lead'});
+ D.leads.forEach((l,i)=>{if(l.stage!=='Meeting'||D.meets.some(m=>m.lead===l.id&&m.status==='Done'))return;
+  D.meets.forEach(m=>{if(m.lead===l.id&&m.status==='Scheduled')m.title='Follow-up meeting'});
+  D.meets.push({id:'M-'+(++D.seq.M),lead:l.id,title:'Requirement discussion',date:dd(-2-i%6),time:['12:30','14:00','15:30','17:00'][i%4],mode:'Google Meet',owner:l.owner,by:l.owner,remark:'',status:'Done',outcome:'Requirements discussed, follow-up meeting fixed'})});
  seedAtt(D,r);seedExp(D,r);
  D.acts.sort((a,b)=>b.date.localeCompare(a.date));
  return D;
@@ -190,6 +193,9 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const isOwner=()=>ME&&ME.role==='owner';
 const lead=id=>S.leads.find(l=>l.id===id);
 const vis=l=>l&&(isOwner()||l.owner===ME.id);
+const canEdit=l=>!!l&&(isOwner()||l.owner===ME.id);
+const canMeet=m=>isOwner()||m.owner===ME.id||m.by===ME.id;
+const whoTag=id=>`${esc(um(id).n)}${id===ME.id?' <small style="display:inline">(you)</small>':''}`;
 const myLeads=()=>S.leads.filter(vis);
 const prjOf=id=>S.projects.find(p=>p.lead===id);
 const visP=p=>isOwner()||p.pm===ME.id||lead(p.lead)?.owner===ME.id;
@@ -209,7 +215,9 @@ const myTasks=()=>S.tasks.filter(t=>isOwner()?true:t.assignee===ME.id);
 const taskOpen=t=>t.status!=='Done';
 
 /* ---------- attendance ---------- */
-const LATE='10:15';
+const OFFICE_IN='12:00',OFFICE_OUT='19:00',LATE='12:30',HALF=3.5; /* 30-minute grace: check-in till 12:30 counts as present */ /* office hours 12 PM – 7 PM */
+const inOffice=t=>t>=OFFICE_IN&&t<=OFFICE_OUT;
+const t12=t=>{if(!t)return'';const[h,m]=t.split(':').map(Number);return `${h%12||12}:${pad(m)} ${h<12?'AM':'PM'}`};
 const attKey=(u,d)=>u+'|'+d;
 const attOf=(u,d)=>S.att[attKey(u,d)];
 const isSun=d=>pd(d).getDay()===0;
@@ -226,10 +234,10 @@ function attSum(u,m){const n=mdays(m),c={Present:0,Late:0,'Half day':0,Leave:0,A
 function seedAtt(D,r){
  const ri=(a,b)=>a+Math.floor(r()*(b-a+1));
  EMP.forEach(u=>{for(let k=-45;k<=0;k++){const d=dd(k);if(pd(d).getDay()===0)continue;const q=r();
-  if(k===0){if(u.id==='u4'||u.id==='u5')D.att[attKey(u.id,d)]={in:`09:${pad(ri(30,58))}`,out:'',st:'Present'};continue}
-  if(q<.78)D.att[attKey(u.id,d)]={in:`09:${pad(ri(25,59))}`,out:`18:${pad(ri(0,59))}`,st:'Present'};
-  else if(q<.88)D.att[attKey(u.id,d)]={in:`10:${pad(ri(16,55))}`,out:`18:${pad(ri(15,59))}`,st:'Late'};
-  else if(q<.92)D.att[attKey(u.id,d)]={in:`09:${pad(ri(40,59))}`,out:`13:${pad(ri(30,59))}`,st:'Half day'};
+  if(k===0){if(u.id==='u4'||u.id==='u5')D.att[attKey(u.id,d)]={in:`11:${pad(ri(40,58))}`,out:'',st:'Present'};continue}
+  if(q<.78)D.att[attKey(u.id,d)]={in:`11:${pad(ri(35,59))}`,out:`19:${pad(ri(0,59))}`,st:'Present'};
+  else if(q<.88)D.att[attKey(u.id,d)]={in:`12:${pad(ri(31,58))}`,out:`19:${pad(ri(15,59))}`,st:'Late'};
+  else if(q<.92)D.att[attKey(u.id,d)]={in:`11:${pad(ri(40,59))}`,out:`15:${pad(ri(0,9))}`,st:'Half day'};
   else if(q<.97)D.att[attKey(u.id,d)]={in:'',out:'',st:'Leave'};
  }});
  D.leaves.push({id:'V'+(++D.seq.V),uid:'u6',from:dd(3),to:dd(4),type:'Casual leave',reason:'Family function in Lucknow',status:'Pending',at:Date.now()-5*3.6e6});
@@ -331,6 +339,7 @@ const closeQuote=()=>{openQ=null;$('#qview').hidden=true};
 const VIEWS=[['dashboard','Dashboard','main'],['leads','Leads','sales'],['pipeline','Pipeline','sales'],['meetings','Meetings','sales'],['tasks','Tasks','sales'],['quotes','Quotations','sales'],['projects','Projects','delivery'],['payments','Invoices & payments','delivery',1],['finance','Project P&L','delivery',1],['attendance','Attendance','hr'],['team','Team & targets','admin',1]];
 const allowed=()=>VIEWS.filter(v=>!v[3]||isOwner());
 const F0=()=>({q:'',stage:'',owner:'',source:'',service:'',city:'',fu:'',sort:'next'});
+let mwho='';
 let F=F0(),mtab='up',ttab='open',towner='',XQ={meetings:'',tasks:'',quotes:'',projects:'',pipeline:''},showLost=false;
 const has=(q,...v)=>!q||v.join(' ').toLowerCase().includes(q.trim().toLowerCase());
 const srch=(k,ph)=>`<input class="xq" data-xq="${k}" id="xq_${k}" type="search" placeholder="${esc(ph)}" value="${esc(XQ[k])}" aria-label="Search">`;
@@ -434,7 +443,7 @@ function dashboard(){
 }
 
 function leads(){
- const base=myLeads(),q=F.q.trim().toLowerCase();
+ const base=S.leads.slice(),q=F.q.trim().toLowerCase();
  const match=l=>(!F.owner||l.owner===F.owner)&&(!F.source||l.source===F.source)&&(!F.service||l.service===F.service)&&(!F.city||l.city===F.city)&&fuOk(l,F.fu)&&(!q||leadText(l).toLowerCase().includes(q));
  const found=base.filter(match);
  const SORT={next:(a,b)=>(a.next||'9').localeCompare(b.next||'9'),value:(a,b)=>b.value-a.value,new:(a,b)=>(b.created||'').localeCompare(a.created||'')||b.id.localeCompare(a.id),az:(a,b)=>a.company.localeCompare(b.company)};
@@ -445,16 +454,16 @@ function leads(){
  const opt=(id,lbl,list,v)=>`<select id="${id}" aria-label="${lbl}"><option value="">${lbl}</option>${list.map(x=>{const[k,t]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${v===k?'selected':''}>${esc(t)}</option>`}).join('')}</select>`;
  const uniq=k=>[...new Set(base.map(l=>l[k]).filter(Boolean))].sort();
  const busy=F.q||F.owner||F.source||F.service||F.city||F.fu;
- return `<div class="hd"><div><h1>${isOwner()?'All leads':'My leads'}</h1><p>${rows.length} of ${base.length} leads · ${sh(rows.reduce((a,l)=>a+l.value,0))} total value${lostV?' · lost deals, kept for follow-up and reasons':''}</p></div><div class="acts"><button class="btn pri" data-act="newLead">+ Add lead</button></div></div>
+ return `<div class="hd"><div><h1>All leads</h1><p>${rows.length} of ${base.length} leads${isOwner()?'':` · ${base.filter(l=>l.owner===ME.id).length} are yours`} · ${sh(rows.reduce((a,l)=>a+l.value,0))} total value${lostV?' · lost deals, kept for follow-up and reasons':''}</p></div><div class="acts"><button class="btn pri" data-act="newLead">+ Add lead</button></div></div>
  <div class="chips">${tabs.map(([k,t])=>`<button class="chip ${F.stage===k?'on':''} ${k==='Lost'?'lostc':''}" data-stage="${k}">${esc(t)}<i>${cnt(k)}</i></button>`).join('')}</div>
  <div class="tools"><input id="lq" type="search" placeholder="Search anything: name, phone, quote no." title="Searches company, contact, phone, email, city, service, owner, quote number and lost reason" value="${esc(F.q)}" aria-label="Search leads">
- ${isOwner()?opt('lo','All owners',USERS.map(t=>[t.id,t.n]),F.owner):''}
+ ${opt('lo','All owners',USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),F.owner)}
  ${opt('lsv','All services',uniq('service'),F.service)}${opt('lct','All cities',uniq('city'),F.city)}${opt('ls','All sources',SOURCES,F.source)}
  ${lostV?'':opt('lfu','Any follow-up',[['over','Overdue'],['today','Due today'],['week','Next 7 days'],['none','No follow-up set']],F.fu)}
  <select id="lsort" aria-label="Sort"><option value="next" ${F.sort==='next'?'selected':''}>Sort: follow-up date</option><option value="value" ${F.sort==='value'?'selected':''}>Sort: highest value</option><option value="new" ${F.sort==='new'?'selected':''}>Sort: newest first</option><option value="az" ${F.sort==='az'?'selected':''}>Sort: company A–Z</option></select>
  ${busy?'<button class="btn ghost sm" data-act="clrF">Clear filters</button>':''}</div>
  <div class="tbl scroll"><table class="stack"><thead><tr><th>Company</th><th>Service</th><th class="num">Value</th><th>Stage</th><th>Owner</th><th>${lostV?'Reason lost':'Next follow-up'}</th><th>Source</th></tr></thead><tbody>
- ${rows.map(l=>`<tr data-lead="${l.id}"><td><b>${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(l.city)}${l.phone?' · '+esc(l.phone):''}</small></td><td>${esc(l.service)}</td><td class="num">${inr(l.value)}</td><td>${SP(l.stage)}</td><td>${esc(um(l.owner).n)}</td>${lostV?`<td>${esc(l.lost||'—')}</td>`:`<td class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?`${fd(l.next)} <small>${rel(l.next)}</small>`:'—'}</td>`}<td>${esc(l.source)}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">${busy?'No leads match these filters.':lostV?'No lost leads.':'No leads here yet.'}</td></tr>`}
+ ${rows.map(l=>`<tr data-lead="${l.id}"><td><b>${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(l.city)}${l.phone?' · '+esc(l.phone):''}</small></td><td>${esc(l.service)}</td><td class="num">${inr(l.value)}</td><td>${SP(l.stage)}</td><td>${whoTag(l.owner)}</td>${lostV?`<td>${esc(l.lost||'—')}</td>`:`<td class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?`${fd(l.next)} <small>${rel(l.next)}</small>`:'—'}</td>`}<td>${esc(l.source)}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">${busy?'No leads match these filters.':lostV?'No lost leads.':'No leads here yet.'}</td></tr>`}
  </tbody></table></div>${S.sample?'<p class="note-s">Sample data for the demo version.</p>':''}`;
 }
 
@@ -468,12 +477,12 @@ function pipeline(){
 }
 
 function meetings(){
- const all=S.meets.filter(m=>(isOwner()||m.owner===ME.id)&&has(XQ.meetings,m.title,m.mode,m.outcome,m.id,lead(m.lead)?.company,lead(m.lead)?.contact,um(m.owner).n)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ const all=S.meets.filter(m=>(!mwho||(mwho==='me'?m.owner===ME.id||m.by===ME.id:m.owner===mwho))&&has(XQ.meetings,m.title,m.mode,m.outcome,m.remark,m.id,lead(m.lead)?.company,lead(m.lead)?.contact,um(m.owner).n,m.by?um(m.by).n:'')).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
  const list=mtab==='up'?all.filter(m=>m.status==='Scheduled'):all.filter(m=>m.status==='Done').reverse();
  const groups={};list.forEach(m=>(groups[m.date]=groups[m.date]||[]).push(m));
- return `<div class="hd"><div><h1>${isOwner()?'Meetings':'My meetings'}</h1><p>${all.filter(m=>m.status==='Scheduled'&&m.date===TODAY).length} today · ${all.filter(m=>m.status==='Scheduled'&&m.date>=TODAY&&m.date<=weekEnd).length} in the next 7 days · ${all.filter(m=>m.status==='Done').length} completed</p></div><div class="acts"><button class="btn pri" data-act="newMeet">+ Schedule meeting</button></div></div>
- <div class="tools" style="justify-content:space-between"><div class="tabs" style="border:0"><button class="${mtab==='up'?'on':''}" data-mtab="up">Upcoming</button><button class="${mtab==='past'?'on':''}" data-mtab="past">Completed</button></div>${srch('meetings','Search meetings…')}</div>
- <div class="card"><div class="list">${Object.entries(groups).map(([d,ms])=>`<div class="day">${diff(d)===0?'Today · ':diff(d)===1?'Tomorrow · ':''}${WD[pd(d).getDay()]}, ${fd(d)}${mtab==='up'&&diff(d)<0?' · <span class="od">missed</span>':''}</div>${ms.map(m=>{const l=lead(m.lead);return `<div class="row"><div class="when"><b style="font-size:14px">${esc(m.time)}</b></div><div class="t click" data-lead="${m.lead}" style="cursor:pointer"><b>${esc(m.title)} — ${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(m.mode)}${m.outcome?' · '+esc(m.outcome):''}</small></div>${av(m.owner)}${m.status==='Scheduled'?`<button class="btn sm" data-done="${m.id}">Mark done</button>`:pill('Done','ok')}</div>`}).join('')}`).join('')||'<p class="empty">Nothing here yet.</p>'}</div></div>`;
+ return `<div class="hd"><div><h1>Meetings</h1><p>${all.filter(m=>m.status==='Scheduled'&&m.date===TODAY).length} today · ${all.filter(m=>m.status==='Scheduled'&&m.date>=TODAY&&m.date<=weekEnd).length} in the next 7 days · ${all.filter(m=>m.status==='Done').length} completed</p></div><div class="acts"><button class="btn pri" data-act="newMeet">+ Schedule meeting</button></div></div>
+ <div class="tools" style="justify-content:space-between"><div class="tabs" style="border:0"><button class="${mtab==='up'?'on':''}" data-mtab="up">Upcoming</button><button class="${mtab==='past'?'on':''}" data-mtab="past">Completed</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;justify-content:flex-end">${srch('meetings','Search meetings…')}<select id="mwho" aria-label="Meeting by"><option value="">Everyone's meetings</option><option value="me" ${mwho==='me'?'selected':''}>My meetings</option>${USERS.map(u=>`<option value="${u.id}" ${mwho===u.id?'selected':''}>Meeting by ${esc(u.n)}</option>`).join('')}</select></div></div>
+ <div class="card"><div class="list">${Object.entries(groups).map(([d,ms])=>`<div class="day">${diff(d)===0?'Today · ':diff(d)===1?'Tomorrow · ':''}${WD[pd(d).getDay()]}, ${fd(d)}${mtab==='up'&&diff(d)<0?' · <span class="od">missed</span>':''}</div>${ms.map(m=>{const l=lead(m.lead);return `<div class="row"><div class="when"><b style="font-size:14px">${esc(t12(m.time))}</b></div><div class="t click" data-lead="${m.lead}" style="cursor:pointer"><b>${esc(m.title)} — ${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(m.mode)}${m.outcome?' · '+esc(m.outcome):''}</small><small class="who">Meeting by <b>${whoTag(m.owner)}</b> · Scheduled by <b>${m.by?whoTag(m.by):'—'}</b></small>${m.remark?`<small class="rmk">${esc(m.remark)}</small>`:''}</div>${av(m.owner)}${m.status==='Scheduled'?(canMeet(m)?`<button class="btn sm" data-done="${m.id}">Mark done</button>`:pill('Scheduled','nv')):pill('Done','ok')}</div>`}).join('')}`).join('')||'<p class="empty">Nothing here yet.</p>'}</div></div>`;
 }
 
 function tasks(){
@@ -522,7 +531,7 @@ let amonth=TODAY.slice(0,7),adate=TODAY,fproj='',fall=false;
 function attTodayCard(){
  const a=attOf(ME.id,TODAY),st=attSt(ME.id,TODAY);
  const btn=isSun(TODAY)&&!a?'<span class="note-s">Sunday · weekly off</span>':!a?'<button class="btn pri" data-act="checkin">Check in</button>':!a.out&&a.in?'<button class="btn nav2" data-act="checkout">Check out</button>':'';
- return `<div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px 24px"><div style="flex:1;min-width:200px"><h2 style="justify-content:flex-start;gap:10px">Today's attendance ${st?pill(st,ATC[st]):''}</h2><p style="margin:4px 0 0;color:var(--mut)">${a&&a.in?`Checked in at <b style="color:var(--ink)">${esc(a.in)}</b>${a.out?` · checked out at <b style="color:var(--ink)">${esc(a.out)}</b> · ${hrs(a).toFixed(1)} h`:' · remember to check out before leaving'}`:a&&a.st==='Leave'?'You are on approved leave today.':`Office time starts at 09:30. Check-in after ${LATE} is marked late.`}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${btn}<button class="btn" data-act="leaveReq">Request leave</button></div></div>`;
+ return `<div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px 24px"><div style="flex:1;min-width:200px"><h2 style="justify-content:flex-start;gap:10px">Today's attendance ${st?pill(st,ATC[st]):''}</h2><p style="margin:4px 0 0;color:var(--mut)">${a&&a.in?`Checked in at <b style="color:var(--ink)">${esc(a.in)}</b>${a.out?` · checked out at <b style="color:var(--ink)">${esc(a.out)}</b> · ${hrs(a).toFixed(1)} h`:' · remember to check out before leaving'}`:a&&a.st==='Leave'?'You are on approved leave today.':`Office hours ${t12(OFFICE_IN)} – ${t12(OFFICE_OUT)}. Check-in till ${t12(LATE)} counts as present (30 min grace), after that it is marked late; under ${HALF} hours is a half day.`}</p></div>${a&&a.rm?`<p class="rmk" style="margin:6px 0 0">Remark: ${esc(a.rm)}</p>`:''}</div><div style="display:flex;gap:8px;flex-wrap:wrap">${btn}${a&&!isSun(TODAY)||a?`<button class="btn" data-attrm="${ME.id}" data-attday="${TODAY}">${a.rm?'Edit remark':'Add remark'}</button>`:''}<button class="btn" data-act="leaveReq">Request leave</button></div></div>`;
 }
 function calGrid(u,m){
  const n=mdays(m),first=pd(m+'-01').getDay(),cells=[];for(let i=0;i<first;i++)cells.push('<div></div>');
@@ -530,7 +539,7 @@ function calGrid(u,m){
  return `<div class="cal">${WD.map(w=>`<div class="cw">${w}</div>`).join('')}${cells.join('')}</div>`;
 }
 function attendance(){
- const sumCards=c=>`<section class="kpis"><div class="kpi hi"><span>Attendance</span><b>${c.pct}%</b><small>${c.work} working days so far</small></div><div class="kpi"><span>Present</span><b>${c.Present}</b><small>on time</small></div><div class="kpi"><span>Late</span><b style="color:var(--warn)">${c.Late}</b><small>after ${LATE}</small></div><div class="kpi"><span>Half days</span><b>${c['Half day']}</b><small>under 4.5 hours</small></div><div class="kpi"><span>Leave</span><b>${c.Leave}</b><small>approved</small></div><div class="kpi"><span>Absent</span><b style="color:var(--bad)">${c.Absent}</b><small>no check-in</small></div></section>`;
+ const sumCards=c=>`<section class="kpis"><div class="kpi hi"><span>Attendance</span><b>${c.pct}%</b><small>${c.work} working days so far</small></div><div class="kpi"><span>Present</span><b>${c.Present}</b><small>on time</small></div><div class="kpi"><span>Late</span><b style="color:var(--warn)">${c.Late}</b><small>after ${t12(LATE)}</small></div><div class="kpi"><span>Half days</span><b>${c['Half day']}</b><small>under 4.5 hours</small></div><div class="kpi"><span>Leave</span><b>${c.Leave}</b><small>approved</small></div><div class="kpi"><span>Absent</span><b style="color:var(--bad)">${c.Absent}</b><small>no check-in</small></div></section>`;
  const mnav=`<div style="display:flex;gap:8px;align-items:center"><button class="btn sm" data-amon="-1" aria-label="Previous month">‹</button><b style="min-width:90px;text-align:center">${mname(amonth)}</b><button class="btn sm" data-amon="1" aria-label="Next month">›</button></div>`;
  const myLv=S.leaves.filter(x=>isOwner()||x.uid===ME.id).sort((a,b)=>b.at-a.at);
  const lvTable=`<div class="card"><h2>Leave requests ${isOwner()?'':'<button data-act="leaveReq">+ Request leave</button>'}</h2>${myLv.length?`<div class="tbl scroll"><table class="stack"><thead><tr><th>Employee</th><th>Dates</th><th>Type</th><th>Reason</th><th>Status</th>${isOwner()?'<th></th>':''}</tr></thead><tbody>${myLv.map(x=>`<tr><td>${esc(um(x.uid).n)}</td><td>${fd(x.from)}${x.to!==x.from?' – '+fd(x.to):''}</td><td>${esc(x.type)}</td><td>${esc(x.reason)}</td><td>${pill(x.status,x.status==='Approved'?'ok':x.status==='Rejected'?'bad':'warn')}</td>${isOwner()?`<td style="white-space:nowrap">${x.status==='Pending'?`<button class="btn sm ok" data-lvok="${x.id}">Approve</button> <button class="btn sm ghost" data-lvno="${x.id}">Reject</button>`:''}</td>`:''}</tr>`).join('')}</tbody></table></div>`:'<p class="empty">No leave requests.</p>'}</div>`;
@@ -541,10 +550,10 @@ function attendance(){
  const today=EMP.map(u=>[u,attOf(u.id,adate),attSt(u.id,adate)]);
  const pres=today.filter(x=>['Present','Late','Half day'].includes(x[2])).length;
  return `<div class="hd"><div><h1>Team attendance</h1><p>${pres} of ${EMP.length} employees present on ${fd(adate)} · ${S.leaves.filter(x=>x.status==='Pending').length} leave requests waiting</p></div><div class="acts"><input type="date" id="adate" value="${adate}" aria-label="Day" style="height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 10px;font-size:16px"></div></div>
- <div class="tbl scroll"><table class="stack"><thead><tr><th>Employee</th><th>Status</th><th>Check in</th><th>Check out</th><th class="num">Hours</th><th>Change status</th></tr></thead><tbody>${today.map(([u,a,st])=>`<tr><td><b>${esc(u.n)}</b><small>${esc(u.title)}</small></td><td>${st?pill(st,ATC[st]):'—'}</td><td>${a&&a.in?esc(a.in):'—'}</td><td>${a&&a.out?esc(a.out):'—'}</td><td class="num">${a&&a.out?hrs(a).toFixed(1):a&&a.in?'working':'—'}</td><td><select data-attset="${u.id}" aria-label="Set status for ${esc(u.n)}" style="height:34px;border:1px solid var(--line);border-radius:7px;background:var(--card);font-size:14px"><option value="">—</option>${['Present','Late','Half day','Leave','Absent'].map(o=>`<option ${a&&a.st===o?'selected':''}>${o}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
+ <div class="tbl scroll"><table class="stack"><thead><tr><th>Employee</th><th>Status</th><th>Check in</th><th>Check out</th><th class="num">Hours</th><th>Remarks</th><th>Change status</th></tr></thead><tbody>${today.map(([u,a,st])=>`<tr><td><b>${esc(u.n)}</b><small>${esc(u.title)}</small></td><td>${st?pill(st,ATC[st]):'—'}</td><td>${a&&a.in?esc(a.in):'—'}</td><td>${a&&a.out?esc(a.out):'—'}</td><td class="num">${a&&a.out?hrs(a).toFixed(1):a&&a.in?'working':'—'}</td><td>${a&&a.rm?`<small class="rmk" style="display:block">${esc(a.rm)}</small>`:''}${a?`<button class="btn sm ghost" data-attrm="${u.id}" data-attday="${adate}">${a.rm?'Edit':'+ Remark'}</button>`:'—'}</td><td><select data-attset="${u.id}" aria-label="Set status for ${esc(u.n)}" style="height:34px;border:1px solid var(--line);border-radius:7px;background:var(--card);font-size:14px"><option value="">—</option>${['Present','Late','Half day','Leave','Absent'].map(o=>`<option ${a&&a.st===o?'selected':''}>${o}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>
  <div class="card"><h2>${mname(amonth)} register ${mnav}</h2><div class="scroll"><table class="reg"><thead><tr><th>Employee</th>${days.map(d=>`<th class="${isSun(d)?'sun':''}">${+d.slice(8)}<br><small>${WD[pd(d).getDay()][0]}</small></th>`).join('')}<th>%</th></tr></thead><tbody>${EMP.map(u=>{const c=attSum(u.id,amonth);return `<tr><td><b>${esc(u.n)}</b></td>${days.map(d=>{const st=d>TODAY?'':attSt(u.id,d);return `<td class="rc c-${ATC[st]||'none'}" title="${esc(fd(d)+' · '+(st||'Upcoming'))}">${ATL[st]||''}</td>`}).join('')}<td><b>${c.pct}%</b></td></tr>`}).join('')}</tbody></table></div>
  <div class="tbl scroll" style="margin-top:6px"><table><thead><tr><th>Employee</th><th class="num">Working days</th><th class="num">Present</th><th class="num">Late</th><th class="num">Half day</th><th class="num">Leave</th><th class="num">Absent</th><th class="num">Attendance</th></tr></thead><tbody>${EMP.map(u=>{const c=attSum(u.id,amonth);return `<tr><td>${esc(u.n)}</td><td class="num">${c.work}</td><td class="num">${c.Present}</td><td class="num">${c.Late}</td><td class="num">${c['Half day']}</td><td class="num">${c.Leave}</td><td class="num ${c.Absent?'od':''}">${c.Absent}</td><td class="num"><b>${c.pct}%</b></td></tr>`}).join('')}</tbody></table></div>
- <p class="note-s">P present · L late (after ${LATE}) · H half day · LV leave · A absent · – Sunday. Click a status in the table above to correct it.</p></div>${lvTable}`;
+ <p class="note-s">P present · L late (after ${t12(LATE)}) · office ${t12(OFFICE_IN)} – ${t12(OFFICE_OUT)} · H half day · LV leave · A absent · – Sunday. Click a status in the table above to correct it.</p></div>${lvTable}`;
 }
 function finance(){
  const ps=S.projects.slice();
@@ -586,7 +595,7 @@ function payments(){
  return `<div class="hd"><div><h1>Invoices &amp; payments</h1><p>${pl(iv.length,'invoice')} · ${od.length} overdue · visible to owners only</p></div></div>
  <section class="kpis"><div class="kpi"><span>Invoiced</span><b>${sh(tot)}</b><small>all projects</small></div><div class="kpi hi"><span>Received</span><b>${sh(rec)}</b><small>${Math.round(rec/tot*100)}% collected</small></div><div class="kpi"><span>Outstanding</span><b>${sh(tot-rec)}</b><small>${pl(iv.filter(i=>i.paid<i.amount).length,'invoice')}</small></div><div class="kpi"><span>Overdue</span><b style="color:var(--bad)">${sh(od.reduce((a,i)=>a+i.amount-i.paid,0))}</b><small>${pl(od.length,'invoice')}</small></div></section>
  <div class="tbl scroll"><table class="stack"><thead><tr><th>Invoice</th><th>Client</th><th class="num">Amount</th><th class="num">Received</th><th>Due date</th><th>Status</th><th></th></tr></thead><tbody>
- ${iv.map(i=>{const p=S.projects.find(x=>x.id===i.project),l=lead(p.lead),[st,c]=invSt(i);return `<tr data-lead="${l.id}"><td><b>${esc(i.id)}</b><small>${esc(i.label)}</small></td><td>${esc(l.company)}<small>${esc(p.name)}</small></td><td class="num">${inr(i.amount)}</td><td class="num">${inr(i.paid)}</td><td>${fd(i.due)}</td><td>${pill(st,c)}</td><td>${i.paid<i.amount?`<button class="btn sm" data-pay="${i.id}">Record payment</button>`:`<small>Paid ${fd(i.paidOn)}</small>`}</td></tr>`}).join('')}
+ ${iv.map(i=>{const p=S.projects.find(x=>x.id===i.project),l=lead(p.lead),[st,c]=invSt(i);return `<tr data-lead="${l.id}"><td><b>${esc(i.id)}</b><small>${esc(i.label)}</small>${i.remark?`<small class="rmk">${esc(i.remark)}</small>`:''}</td><td>${esc(l.company)}<small>${esc(p.name)}</small></td><td class="num">${inr(i.amount)}</td><td class="num">${inr(i.paid)}</td><td>${fd(i.due)}</td><td>${pill(st,c)}</td><td>${i.paid<i.amount?`<button class="btn sm" data-pay="${i.id}">Record payment</button>`:`<small>Paid ${fd(i.paidOn)}</small>`}</td></tr>`}).join('')}
  </tbody></table></div>`;
 }
 
@@ -606,22 +615,25 @@ function team(){
 /* ---------- drawer ---------- */
 let openLead=null;
 function drawer(id){
- const l=lead(id);if(!l||!vis(l)){closeDrawer();return}
+ const l=lead(id);if(!l){closeDrawer();return}
+ const ro=!canEdit(l);
  openLead=id;
  const si=STAGES.indexOf(l.stage),ms=S.meets.filter(m=>m.lead===id).sort((a,b)=>b.date.localeCompare(a.date)),qs=S.quotes.filter(q=>q.lead===id),p=prjOf(id),acts=S.acts.filter(a=>a.lead===id),tk=S.tasks.filter(t=>t.lead===id);
  $('#drawer').innerHTML=`<div class="dh"><div><h2>${esc(l.company)}</h2><p>${esc(l.id)} · ${esc(l.service)} · ${inr(l.value)}</p></div><button class="x" data-act="close" aria-label="Close">×</button></div>
  <div class="db">
- <div class="steps">${STAGES.map((s,k)=>`<button data-setstage="${s}" class="${s===l.stage?(s==='Lost'?'lost':'cur'):l.stage!=='Lost'&&k<si&&s!=='Lost'?'done':''}">${s==='Lost'?'Lost':PCT[s]+'%'}<br><small style="font-weight:500;opacity:.85">${SNAME[s]}</small></button>`).join('')}</div>
+ ${ro?`<p class="rob">View only — this lead belongs to <b>${esc(um(l.owner).n)}</b>. Only they or a founder can update it.</p>`:''}
+ <div class="steps">${STAGES.map((s,k)=>`<button ${ro?'disabled':''} data-setstage="${s}" class="${s===l.stage?(s==='Lost'?'lost':'cur'):l.stage!=='Lost'&&k<si&&s!=='Lost'?'done':''}">${s==='Lost'?'Lost':PCT[s]+'%'}<br><small style="font-weight:500;opacity:.85">${SNAME[s]}</small></button>`).join('')}</div>
  <div class="facts"><div><span>Contact</span><b>${esc(l.contact)}</b><br><small>${esc(l.role)}</small></div><div><span>Phone</span><b>${esc(l.phone)}</b></div><div><span>Email</span><b>${esc(l.email)}</b></div><div><span>City</span><b>${esc(l.city)}</b></div><div><span>Source</span><b>${esc(l.source)}</b></div><div><span>Created</span><b>${fd(l.created)}</b></div>
  <div><span>Lead owner</span>${isOwner()?`<select id="downer">${USERS.map(t=>`<option value="${t.id}" ${t.id===l.owner?'selected':''}>${t.n}</option>`).join('')}</select>`:`<b>${esc(um(l.owner).n)}</b>`}</div>
- <div><span>Next follow-up</span><input id="dnext" type="date" value="${esc(l.next)}"></div></div>
- <div class="dacts"><button class="btn sm" data-act="meetFor">${ic('meet',15)} Schedule meeting</button><button class="btn sm" data-act="quoteFor">${ic('quotes',15)} Create quote</button>${isOwner()?`<button class="btn sm nav2" data-act="taskFor">${ic('tasks',15)} Assign task</button>`:''}<button class="btn sm" data-act="editLead">Edit lead</button></div>
- <div class="sec"><h3>Add a note or call log</h3><div class="note"><input id="dnote" placeholder="e.g. Called, wants a demo next week" aria-label="Note"><button class="btn sm pri" data-act="addNote">Add</button></div></div>
+ <div><span>Next follow-up</span>${ro?`<b>${l.next?fd(l.next):'—'}</b>`:`<input id="dnext" type="date" value="${esc(l.next)}">`}</div>
+ <div class="wide"><span>Description / remarks</span><b style="white-space:pre-wrap;font-weight:500">${l.remark?esc(l.remark):'—'}</b></div></div>
+ ${ro?'':`<div class="dacts"><button class="btn sm" data-act="meetFor">${ic('meet',15)} Schedule meeting</button><button class="btn sm" data-act="quoteFor">${ic('quotes',15)} Create quote</button>${isOwner()?`<button class="btn sm nav2" data-act="taskFor">${ic('tasks',15)} Assign task</button>`:''}<button class="btn sm" data-act="editLead">Edit lead</button></div>
+ <div class="sec"><h3>Add a note or call log</h3><div class="note"><input id="dnote" placeholder="e.g. Called, wants a demo next week" aria-label="Note"><button class="btn sm pri" data-act="addNote">Add</button></div></div>`}
  ${tk.length?`<div class="sec"><h3>Tasks</h3><div class="list">${tk.map(taskRow).join('')}</div></div>`:''}
- ${ms.length?`<div class="sec"><h3>Meetings</h3><div class="list">${ms.map(m=>`<div class="row"><div class="when"><b>${pd(m.date).getDate()}</b>${MON[pd(m.date).getMonth()]}</div><div class="t"><b>${esc(m.title)}</b><small>${esc(m.time)} · ${esc(m.mode)}${m.outcome?' · '+esc(m.outcome):''}</small></div>${pill(m.status,m.status==='Done'?'ok':'nv')}</div>`).join('')}</div></div>`:''}
+ ${ms.length?`<div class="sec"><h3>Meetings</h3><div class="list">${ms.map(m=>`<div class="row"><div class="when"><b>${pd(m.date).getDate()}</b>${MON[pd(m.date).getMonth()]}</div><div class="t"><b>${esc(m.title)}</b><small>${esc(t12(m.time))} · ${esc(m.mode)} · by ${esc(um(m.owner).n)}${m.outcome?' · '+esc(m.outcome):''}${m.remark?' · '+esc(m.remark):''}</small></div>${pill(m.status,m.status==='Done'?'ok':'nv')}</div>`).join('')}</div></div>`:''}
  ${qs.length?`<div class="sec"><h3>Quotations</h3><div class="list">${qs.map(q=>`<div class="row click" data-q="${q.id}"><div class="t"><b>${esc(q.id)} · ${inr(q.amount)}</b><small>Sent ${fd(q.date)} · valid till ${fd(q.valid)}</small></div>${pill(q.status)}</div>`).join('')}</div></div>`:''}
  ${p?`<div class="sec"><h3>Project</h3><div class="row"><div class="t"><b>${esc(p.name)} · ${progOf(p)}% complete</b><small>Due ${fd(p.due)} · received ${sh(S.invoices.filter(i=>i.project===p.id).reduce((a,i)=>a+i.paid,0))} of ${sh(p.budget)}</small></div>${pill(...prjSt(p))}</div></div>`:''}
- <div class="sec"><h3>Activity</h3><div class="list">${acts.map(a=>`<div class="row"><span class="dot">${ic(a.type)}</span><div class="t"><b style="white-space:normal;font-weight:500">${esc(a.text)}</b><small>${fd(a.date)} · ${esc(um(a.by).n)}</small></div></div>`).join('')}</div></div>
+ <div class="sec"><h3>Activity</h3><div class="list">${ro&&!acts.length?'<p class="empty">Notes and calls are visible to the lead owner and founders.</p>':''}${acts.map(a=>`<div class="row"><span class="dot">${ic(a.type)}</span><div class="t"><b style="white-space:normal;font-weight:500">${esc(a.text)}</b><small>${fd(a.date)} · ${esc(um(a.by).n)}</small></div></div>`).join('')}</div></div>
  </div>`;
  $('#drawer').classList.add('on');$('#scrim').classList.add('on');
 }
@@ -643,6 +655,7 @@ function leadForm(l){
  const f=[{k:'company',l:'Company',v:l.company,r:1,w:1},{k:'contact',l:'Contact person',v:l.contact,r:1},{k:'role',l:'Designation',v:l.role},{k:'phone',l:'Phone',v:l.phone,t:'tel'},{k:'email',l:'Email',v:l.email,t:'email'},{k:'service',l:'Service',v:l.service,o:SERVICES.map(s=>s[0])},{k:'value',l:'Deal value (₹)',v:l.value,t:'number',r:1},{k:'source',l:'Source',v:l.source,o:SOURCES},{k:'city',l:'City',v:l.city}];
  if(isOwner())f.push({k:'owner',l:'Lead owner',v:l.owner,o:USERS.map(t=>[t.id,t.n])});
  f.push({k:'next',l:'Next follow-up',v:l.next,t:'date'});
+ f.push({k:'remark',l:'Description / remarks',v:l.remark||'',t:'area',w:1});
  modal(e?'Edit lead':'New lead',f,e?'Save changes':'Add lead',v=>{
   v.value=Number(v.value)||0;if(!isOwner())v.owner=l.owner||ME.id;
   if(e){const was=l.owner;Object.assign(l,v);log(l.id,'note','Lead details updated');if(v.owner!==was&&v.owner!==ME.id)notify(v.owner,'lead',l.id,`${ME.n} assigned you the lead ${l.company}`);toast('Lead updated')}
@@ -651,9 +664,10 @@ function leadForm(l){
 }
 function meetForm(id){
  const l=lead(id);
- modal('Schedule meeting',[{k:'lead',l:'Lead',v:id||'',o:leadOpts(),w:1},{k:'title',l:'Agenda',v:'Requirement discussion',r:1,w:1},{k:'date',l:'Date',v:dd(1),t:'date',r:1},{k:'time',l:'Time',v:'11:00',t:'time',r:1},{k:'mode',l:'Where',v:'Google Meet',o:['Google Meet','Zoom','At client office','At CrudStudio office','Site visit','Phone call']},{k:'owner',l:'Attended by',v:l?.owner||ME.id,o:(isOwner()?USERS:[ME]).map(t=>[t.id,t.n])}],'Schedule',v=>{
-  S.meets.push({id:'M-'+(++S.seq.M),...v,status:'Scheduled',outcome:''});
-  const ll=lead(v.lead);if(ll&&STAGES.indexOf(ll.stage)<1)ll.stage='Meeting';
+ modal('Schedule meeting',[{k:'lead',l:'Lead',v:id||'',o:leadOpts(),w:1},{k:'title',l:'Agenda',v:'Requirement discussion',r:1,w:1},{k:'date',l:'Date',v:dd(1),t:'date',r:1},{k:'time',l:'Time (12 PM – 7 PM)',v:'14:00',t:'time',r:1},{k:'mode',l:'Where',v:'Google Meet',o:['Google Meet','Zoom','At client office','At CrudStudio office','Site visit','Phone call']},{k:'owner',l:'Meeting by (who will attend)',v:l?.owner||ME.id,o:USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n])},{k:'remark',l:'Description / remarks',v:'',t:'area',w:1}],'Schedule',v=>{
+  if(!inOffice(v.time)){toast(`Pick a time between ${t12(OFFICE_IN)} and ${t12(OFFICE_OUT)} (office hours)`);$('#m_time').focus();return false}
+  S.meets.push({id:'M-'+(++S.seq.M),...v,by:ME.id,status:'Scheduled',outcome:''});
+  const ll=lead(v.lead);
   log(v.lead,'meet',`Meeting scheduled for ${fd(v.date)}, ${v.time} — ${v.title}`);
   if(v.owner!==ME.id)notify(v.owner,'meet',v.lead,`${ME.n} scheduled a meeting for you: ${ll.company}, ${fd(v.date)} at ${v.time}`);
   toast('Meeting scheduled');if(openLead)setTimeout(()=>drawer(openLead),60);
@@ -803,7 +817,7 @@ addEventListener('hashchange',()=>{if(!ME)return;closeDrawer();$('#menu').hidden
 
 document.addEventListener('click',e=>{
  if(!e.target.closest('#menu,#bell,#meBtn'))$('#menu').hidden=true;
- const t=e.target.closest('[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
+ const t=e.target.closest('[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
  if(!t||e.target.closest('select,input,label.q'))return;
  const d=t.dataset;
  if(!ME)return;
@@ -818,9 +832,10 @@ document.addEventListener('click',e=>{
  if(d.act==='reset'){$('#menu').hidden=true;modal('Load demo data?',[],'Load demo data',()=>{const b=$('#mform button[type=submit]');b.disabled=true;b.textContent='Loading…';api('/api/admin/demo',{state:seed()}).then(r=>{closeModal(true);closeDrawer();shown.clear();applyServer(r,true);toast('Demo data loaded')}).catch(x=>{b.disabled=false;b.textContent='Load demo data';if(!x.quiet)toast(x.message)});return false},{html:'<p style="margin:0;color:var(--mut)">This replaces everything in the CRM with the sample leads, meetings, projects and tasks. Anything you entered yourself will be removed.</p>'});return}
  if(d.act==='wipe'){$('#menu').hidden=true;modal('Clear all data?',[{k:'ok',l:'Type DELETE to confirm',v:'',w:1}],'Clear all data',v=>{if(v.ok!=='DELETE'){toast('Type DELETE in capitals to confirm');$('#m_ok').focus();return false}api('/api/admin/wipe',{confirm:'DELETE'}).then(r=>{closeModal(true);closeDrawer();shown.clear();F=F0();applyServer(r,true);toast('All data cleared. The CRM is empty and ready for real entries.')}).catch(x=>{if(!x.quiet)toast(x.message)});return false},{html:'<p style="margin:0;color:var(--mut)">This removes every lead, meeting, quotation, project, invoice, task and notification. User accounts and targets stay. This cannot be undone.</p>'});return}
  if(d.act==='checkin'){const t=nowHM();S.att[attKey(ME.id,TODAY)]={in:t,out:'',st:t>LATE?'Late':'Present'};save();toast(`Checked in at ${t}${t>LATE?' · marked late':''}`);render();return}
- if(d.act==='checkout'){const a=attOf(ME.id,TODAY);a.out=nowHM();if(hrs(a)<4.5&&a.st!=='Leave')a.st='Half day';save();toast(`Checked out at ${a.out} · ${hrs(a).toFixed(1)} hours`);render();return}
+ if(d.act==='checkout'){const a=attOf(ME.id,TODAY);a.out=nowHM();if(hrs(a)<HALF&&a.st!=='Leave')a.st='Half day';save();toast(`Checked out at ${a.out} · ${hrs(a).toFixed(1)} hours`);render();return}
  if(d.act==='leaveReq'){leaveForm();return}
  if(d.amon){amonth=mshift(amonth,+d.amon);render();return}
+ if(d.attrm){const a=attOf(d.attrm,d.attday);if(!a)return;modal('Attendance remark — '+um(d.attrm).n+', '+fd(d.attday),[{k:'rm',l:'Description / remarks',v:a.rm||'',t:'area',w:1}],'Save remark',v=>{a.rm=v.rm;toast('Remark saved')});return}
  if(d.lvok||d.lvno){const x=S.leaves.find(v=>v.id===(d.lvok||d.lvno));x.status=d.lvok?'Approved':'Rejected';if(d.lvok)applyLeave(x);S.notifs.filter(n=>n.ref===x.id).forEach(n=>n.read=true);notify(x.uid,'leave',x.id,`${ME.n} ${d.lvok?'approved':'rejected'} your ${x.type.toLowerCase()} for ${fd(x.from)}${x.to!==x.from?' – '+fd(x.to):''}`);save();toast('Leave '+x.status.toLowerCase());render();return}
  if(d.act==='fall'){fall=!fall;render();return}
  if(d.act==='newExp'){expForm(fproj);return}
@@ -855,11 +870,11 @@ document.addEventListener('click',e=>{
  if(d.mtab){mtab=d.mtab;render();return}
  if(d.ttab){ttab=d.ttab;render();return}
  if(d.task){const tk=S.tasks.find(x=>x.id===d.task);if(tk?.lead&&vis(lead(tk.lead)))drawer(tk.lead);return}
- if(d.done){const m=S.meets.find(x=>x.id===d.done);modal('Meeting outcome',[{k:'outcome',l:'What was decided?',v:'Requirements clear, send proposal',t:'area',w:1},{k:'next',l:'Next follow-up',v:dd(2),t:'date'}],'Mark done',v=>{m.status='Done';m.outcome=v.outcome;const l=lead(m.lead);if(l&&OPEN.includes(l.stage))l.next=v.next;log(m.lead,'meet','Meeting done — '+v.outcome);toast('Meeting marked done')});return}
+ if(d.done){const m=S.meets.find(x=>x.id===d.done);modal('Meeting outcome',[{k:'outcome',l:'What was decided?',v:'Requirements clear, send proposal',t:'area',w:1},{k:'next',l:'Next follow-up',v:dd(2),t:'date'}],'Mark done',v=>{m.status='Done';m.outcome=v.outcome;const l=lead(m.lead);if(l&&canEdit(l)&&OPEN.includes(l.stage)){l.next=v.next;if(l.stage==='Lead')l.stage='Meeting'}log(m.lead,'meet','Meeting done — '+v.outcome);toast('Meeting marked done')});return}
  if(d.qa){const q=S.quotes.find(x=>x.id===d.qa);q.status='Accepted';setStage(q.lead,'Won');if(openQ)viewQuote(q.id);render();return}
  if(d.qr){const q=S.quotes.find(x=>x.id===d.qr);q.status='Rejected';log(q.lead,'mail',q.id+' rejected by client');save();toast(q.id+' marked rejected');render();return}
- if(d.pay){const i=S.invoices.find(x=>x.id===d.pay);modal('Record payment — '+i.id,[{k:'amt',l:'Amount received (₹)',v:i.amount-i.paid,t:'number',r:1},{k:'on',l:'Received on',v:TODAY,t:'date'},{k:'mode',l:'Mode',v:'Bank transfer',o:['Bank transfer','UPI','Cheque','Cash']}],'Save payment',v=>{const a=Math.min(Number(v.amt)||0,i.amount-i.paid);i.paid+=a;i.paidOn=v.on;const p=S.projects.find(x=>x.id===i.project);log(p.lead,'money',`Payment ${inr(a)} received via ${v.mode} for ${i.id}`);const ow=lead(p.lead).owner;if(ow!==ME.id)notify(ow,'lead',p.lead,`Payment of ${inr(a)} received from ${lead(p.lead).company}`);toast(inr(a)+' recorded')});return}
- if(d.bill){const p=S.projects.find(x=>x.id===d.bill);const billed=S.invoices.filter(i=>i.project===p.id).reduce((a,i)=>a+i.amount,0);if(billed>=p.budget){toast('The full contract value is already billed');return}modal('Raise invoice — '+p.name,[{k:'label',l:'Milestone',v:'Milestone payment',r:1,w:1},{k:'amount',l:'Amount (₹)',v:Math.min(p.budget-billed,Math.round(p.budget*.4)),t:'number',r:1},{k:'due',l:'Due date',v:dd(15),t:'date'}],'Raise invoice',v=>{S.invoices.push({id:'INV-'+(++S.seq.I),project:p.id,label:v.label,amount:Math.min(Number(v.amount),p.budget-billed),date:TODAY,due:v.due,paid:0,paidOn:''});log(p.lead,'money','Invoice raised — '+v.label);toast('Invoice raised')});return}
+ if(d.pay){const i=S.invoices.find(x=>x.id===d.pay);modal('Record payment — '+i.id,[{k:'amt',l:'Amount received (₹)',v:i.amount-i.paid,t:'number',r:1},{k:'on',l:'Received on',v:TODAY,t:'date'},{k:'mode',l:'Mode',v:'Bank transfer',o:['Bank transfer','UPI','Cheque','Cash']},{k:'remark',l:'Remarks (UTR / cheque no. / note)',v:'',t:'area',w:1}],'Save payment',v=>{const a=Math.min(Number(v.amt)||0,i.amount-i.paid);i.paid+=a;i.paidOn=v.on;if(v.remark)i.remark=(i.remark?i.remark+' · ':'')+`${fd(v.on)}: ${v.remark}`;const p=S.projects.find(x=>x.id===i.project);log(p.lead,'money',`Payment ${inr(a)} received via ${v.mode} for ${i.id}`);const ow=lead(p.lead).owner;if(ow!==ME.id)notify(ow,'lead',p.lead,`Payment of ${inr(a)} received from ${lead(p.lead).company}`);toast(inr(a)+' recorded')});return}
+ if(d.bill){const p=S.projects.find(x=>x.id===d.bill);const billed=S.invoices.filter(i=>i.project===p.id).reduce((a,i)=>a+i.amount,0);if(billed>=p.budget){toast('The full contract value is already billed');return}modal('Raise invoice — '+p.name,[{k:'label',l:'Milestone',v:'Milestone payment',r:1,w:1},{k:'amount',l:'Amount (₹)',v:Math.min(p.budget-billed,Math.round(p.budget*.4)),t:'number',r:1},{k:'due',l:'Due date',v:dd(15),t:'date'},{k:'remark',l:'Description / remarks',v:'',t:'area',w:1}],'Raise invoice',v=>{S.invoices.push({id:'INV-'+(++S.seq.I),project:p.id,label:v.label,amount:Math.min(Number(v.amount),p.budget-billed),date:TODAY,due:v.due,paid:0,paidOn:'',remark:v.remark});log(p.lead,'money','Invoice raised — '+v.label);toast('Invoice raised')});return}
  if(d.lead){drawer(d.lead);return}
 });
 $('#scrim').addEventListener('click',()=>{if($('#modal').classList.contains('on'))closeModal();else closeDrawer()});
@@ -880,6 +895,7 @@ document.addEventListener('change',e=>{
  if(t.id==='lct'){F.city=t.value;render()}
  if(t.id==='lfu'){F.fu=t.value;render()}
  if(t.id==='lsort'){F.sort=t.value;render()}
+ if(t.id==='mwho'){mwho=t.value;render()}
  if(t.id==='tow'){towner=t.value;render()}
  if(t.id==='adate'){adate=t.value||TODAY;amonth=adate.slice(0,7);render()}
  if(t.id==='fproj'){fproj=t.value;render()}

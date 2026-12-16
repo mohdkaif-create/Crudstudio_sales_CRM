@@ -30,15 +30,15 @@ export async function loadState(me: User) {
       select('leads'), select('acts', '', [], 'ORDER BY date DESC, id DESC'), select('meets'), select('quotes'), select('projects'),
       select('invoices'), select('expenses'), select('tasks'), select('att'), select('leaves')]);
   } else {
-    const [myLeads, myMeets, myTasks] = await Promise.all([select('leads', 'owner_id = $1', [me.id]), select('meets', 'owner_id = $1', [me.id]), select('tasks', 'assignee_id = $1', [me.id])]);
-    const own = myLeads.map(l => l.id);
+    // Everyone sees every lead (with its owner) and every meeting. Notes, quotations and money stay with the lead owner.
+    const [allLeads, allMeets, myTasks] = await Promise.all([select('leads'), select('meets'), select('tasks', 'assignee_id = $1', [me.id])]);
+    leads = allLeads; meets = allMeets;
+    const own = allLeads.filter(l => l.ownerId === me.id).map(l => l.id);
     projects = await select('projects', 'pm_id = $1 OR lead_id = ANY($2)', [me.id, own]);
-    const extra = [...new Set([...projects.map(p => p.leadId), ...myTasks.map(t => t.leadId), ...myMeets.map(m => m.leadId)])].filter(id => id && !own.includes(id));
-    leads = [...myLeads, ...(extra.length ? await select('leads', 'id = ANY($1)', [extra]) : [])];
-    [acts, meets, quotes, invoices, att, leaves] = await Promise.all([
+    const work = [...new Set([...own, ...projects.map(p => p.leadId), ...myTasks.map(t => t.leadId)])].filter(Boolean);
+    [acts, quotes, invoices, att, leaves] = await Promise.all([
       select('acts', 'lead_id = ANY($1)', [own], 'ORDER BY date DESC, id DESC'),
-      select('meets', 'owner_id = $1 OR lead_id = ANY($2)', [me.id, own]),
-      select('quotes', 'lead_id = ANY($1)', [leads.map(l => l.id)]),
+      select('quotes', 'lead_id = ANY($1)', [work]),
       select('invoices', 'project_id = ANY($1)', [projects.map(p => p.id)]),
       select('att', 'user_id = $1', [me.id]),
       select('leaves', 'user_id = $1', [me.id])]);
@@ -47,7 +47,7 @@ export async function loadState(me: User) {
   }
   const notifs = await select('notifs', 'to_id = $1', [me.id], 'ORDER BY at DESC LIMIT 300');
   const attObj: Record<string, unknown> = {};
-  for (const a of att) attObj[a.id] = { in: a.checkIn, out: a.checkOut, st: a.status };
+  for (const a of att) { const { id, ...v } = toClient.att(a); attObj[id] = v; }
 
   return {
     me: { ...publicUser(me), mustChange: me.mustChangePassword },

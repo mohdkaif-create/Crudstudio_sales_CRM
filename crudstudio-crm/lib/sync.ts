@@ -98,7 +98,11 @@ export async function applyChanges(me: User, changes: Changes) {
             if (old || r.by !== uid || !canNote(r.lead)) deny('You can only add notes to leads you work on.');
             break;
           case 'meets':
-            if (old ? !(old.owner === uid && r.owner === uid) : !(mine(r.lead) && r.owner === uid)) deny('You can only schedule meetings for your own leads.');
+            // anyone can be put on a meeting; employees schedule only for their own leads,
+            // and update only meetings they scheduled or attend (without moving them to another lead/person)
+            if (old ? !((old.owner === uid || old.by === uid) && r.owner === old.owner && r.by === old.by && r.lead === old.lead)
+                    : !(mine(r.lead) && r.by === uid)) deny('You can only schedule meetings for your own leads.');
+            if (!old && !(r.time >= '12:00' && r.time <= '19:00')) deny('Meetings must be between 12 PM and 7 PM (office hours).');
             break;
           case 'quotes':
             if (!mine(r.lead)) deny('You can only make quotations for your own leads.');

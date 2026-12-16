@@ -133,6 +133,11 @@ button{cursor:pointer}
 .tools input{flex:1;min-width:200px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .tools .xq{flex:1;min-width:200px;max-width:420px}
+.rmk{display:block;color:var(--mut);font-size:12.5px;white-space:normal;font-style:italic}
+small.who{display:block;font-size:12.5px;color:var(--mut)}.row .t small.who b{display:inline;white-space:normal;font-weight:600;color:var(--ink);font-size:inherit}.row .t small.who small{display:inline!important;font-size:inherit}
+.rob{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:#fff7ed;border:1px solid #fed7aa;font-size:13.5px;color:#7c2d12}
+.facts .wide{grid-column:1/-1}
+.steps button:disabled{cursor:default;opacity:.85}
 @media(max-width:640px){.tools select{flex:1 1 40%;min-width:0}.tools input,.tools .xq{flex:1 1 100%;max-width:none}}
 .chip.lostc.on{background:#b42318;border-color:#b42318}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:500;min-height:34px}
