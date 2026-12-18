@@ -9,10 +9,15 @@ export const dynamic = 'force-dynamic';
 /* Owners set a person's monthly target and which pages they can open. */
 export const POST = handle(async req => {
   await requireOwner();
-  const { id, t, pages } = await readBody<{ id?: string; t?: number; pages?: string[] }>(req, 10_000);
+  const { id, t, pages, wa } = await readBody<{ id?: string; t?: number; pages?: string[]; wa?: string }>(req, 10_000);
   const u = await getUser('id', String(id || ''));
   if (!u) return fail('User not found.', 404);
-  const patch: { target?: number; pages?: string[] | null } = {};
+  const patch: { target?: number; pages?: string[] | null; phone?: string } = {};
+  if (wa !== undefined) {
+    const d = String(wa).replace(/\D/g, '');
+    if (d && d.length < 10) return fail('Enter a full WhatsApp number with country code, e.g. 91 98765 43210.', 400);
+    patch.phone = d.length === 10 ? '91' + d : d; // 10 digits = Indian number
+  }
   if (t !== undefined) {
     const n = Math.round(Number(t));
     if (!Number.isFinite(n) || n < 0 || n > 1e9) return fail('Enter a valid target.', 400);

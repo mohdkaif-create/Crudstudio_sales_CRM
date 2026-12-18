@@ -3,7 +3,7 @@ import { activeUsers, getSettings, User, hasPage } from './db';
 import { select, toClient, maxNum, Coll } from './collections';
 import { today } from './time';
 
-export const publicUser = (u: User) => ({ id: u.id, n: u.name, role: u.role === 'OWNER' ? 'owner' : 'employee', title: u.title, c: u.color, email: u.email, t: u.target, pages: u.role === 'OWNER' ? null : u.pages });
+export const publicUser = (u: User) => ({ id: u.id, n: u.name, role: u.role === 'OWNER' ? 'owner' : 'employee', title: u.title, c: u.color, email: u.email, t: u.target, pages: u.role === 'OWNER' ? null : u.pages, wa: u.phone });
 
 const PREFIXES: [string, Coll, string][] = [['L', 'leads', 'L-'], ['M', 'meets', 'M-'], ['Q', 'quotes', 'Q-'], ['P', 'projects', 'P-'], ['I', 'invoices', 'INV-'], ['A', 'acts', 'A'], ['T', 'tasks', 'T-'], ['N', 'notifs', 'N'], ['E', 'expenses', 'E'], ['V', 'leaves', 'V']];
 

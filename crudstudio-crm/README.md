@@ -64,6 +64,36 @@ Health check: `GET /api/health` → `{"ok":true,"db":"ok","users":6}`.
 After copying new code: `npm install && npm run db:migrate && npm run build`, then restart. Migrations only add
 columns — existing data stays.
 
+## WhatsApp reminders for follow-ups
+
+When a follow-up's date and time arrive, the lead owner gets (1) a pop-up in the CRM and (2) a WhatsApp message.
+The pop-up works without any setup. WhatsApp uses Meta's official **WhatsApp Business Cloud API**:
+
+1. In [Meta for Developers](https://developers.facebook.com) create an app → add **WhatsApp**. Add and verify the company
+   number that will send the messages (it cannot be a number already used in the normal WhatsApp app).
+2. Create a **permanent access token** (Business Settings → System users → Generate token with
+   `whatsapp_business_messaging` permission) and copy the **Phone number ID**.
+3. In WhatsApp Manager → Message templates, create a template — category **Utility**, name `followup_reminder`,
+   language **English**, body:
+
+   ```
+   Hi {{1}}, follow-up reminder from CrudStudio CRM.
+   Lead: {{2}}
+   Contact: {{3}}
+   Time: {{4}}
+   About: {{5}}
+   ```
+   Wait until Meta approves it (usually minutes to a few hours).
+4. Add to `.env`: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (and `WHATSAPP_TEMPLATE` / `WHATSAPP_TEMPLATE_LANG`
+   if you used another name or language code), then restart.
+5. In **Administration**, fill each person's WhatsApp number (with country code; 10 digits = India).
+
+The server checks every minute and sends each follow-up only once. Follow-ups with a date but no time are sent at
+`REMINDER_DEFAULT_TIME` (12:00). Every attempt is stored in the `reminder_log` table.
+Meta charges per template message (Utility category); see Meta's WhatsApp pricing page for current rates.
+**Serverless hosting (Vercel):** there is no always-on server, so set `CRON_SECRET` and call
+`/api/cron/reminders?key=<CRON_SECRET>` every 1–5 minutes (Vercel Cron or cron-job.org).
+
 ## 3. Team, targets, page access & passwords
 
 The team list lives in `config/team.json` (id, name, email, role `OWNER`/`EMPLOYEE`, title, colour, monthly target).

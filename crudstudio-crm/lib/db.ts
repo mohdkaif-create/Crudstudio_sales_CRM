@@ -24,9 +24,9 @@ export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
 
 export interface User {
   id: string; name: string; email: string; passwordHash: string; role: 'OWNER' | 'EMPLOYEE';
-  title: string; color: string; target: number; mustChangePassword: boolean; active: boolean; pages: string[] | null;
+  title: string; color: string; target: number; mustChangePassword: boolean; active: boolean; pages: string[] | null; phone: string;
 }
-const toUser = (r: any): User => ({ id: r.id, name: r.name, email: r.email, passwordHash: r.password_hash, role: r.role, title: r.title, color: r.color, target: r.target, mustChangePassword: r.must_change_password, active: r.active, pages: Array.isArray(r.pages) ? r.pages : null });
+const toUser = (r: any): User => ({ id: r.id, name: r.name, email: r.email, passwordHash: r.password_hash, role: r.role, title: r.title, color: r.color, target: r.target, mustChangePassword: r.must_change_password, active: r.active, pages: Array.isArray(r.pages) ? r.pages : null, phone: r.phone ?? '' });
 export const getUser = async (where: 'id' | 'email', v: string) => { const r = await q(`SELECT * FROM users WHERE ${where === 'id' ? 'id' : 'email'} = $1`, [v]); return r[0] ? toUser(r[0]) : null; };
 export const activeUsers = async () => (await q('SELECT * FROM users WHERE active ORDER BY id')).map(toUser);
 export async function setPassword(id: string, hash: string, mustChange: boolean) {
@@ -44,8 +44,8 @@ export async function setSetting(key: string, value: string, c: Db = pool()) {
 export const PAGE_KEYS = ['leads', 'pipeline', 'meetings', 'tasks', 'quotes', 'converted', 'projects', 'payments', 'finance', 'attendance'];
 export const DEFAULT_PAGES = ['leads', 'pipeline', 'meetings', 'tasks', 'quotes', 'converted', 'projects', 'attendance'];
 export const hasPage = (u: User, k: string) => u.role === 'OWNER' || (u.pages ?? DEFAULT_PAGES).includes(k);
-export async function updateUserAdmin(id: string, patch: { target?: number; pages?: string[] | null }) {
-  const r = await q(`UPDATE users SET target = COALESCE($2, target), pages = CASE WHEN $3::boolean THEN $4::jsonb ELSE pages END, updated_at = now() WHERE id = $1 RETURNING *`,
-    [id, patch.target ?? null, patch.pages !== undefined, patch.pages === undefined ? null : JSON.stringify(patch.pages)]);
+export async function updateUserAdmin(id: string, patch: { target?: number; pages?: string[] | null; phone?: string }) {
+  const r = await q(`UPDATE users SET target = COALESCE($2, target), pages = CASE WHEN $3::boolean THEN $4::jsonb ELSE pages END, phone = COALESCE($5, phone), updated_at = now() WHERE id = $1 RETURNING *`,
+    [id, patch.target ?? null, patch.pages !== undefined, patch.pages === undefined ? null : JSON.stringify(patch.pages), patch.phone ?? null]);
   return r[0] ? toUser(r[0]) : null;
 }

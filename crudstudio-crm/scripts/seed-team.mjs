@@ -31,10 +31,12 @@ try {
   for (const t of team) {
     const email = String(t.email).trim().toLowerCase();
     const v = [t.name, email, t.role === 'OWNER' ? 'OWNER' : 'EMPLOYEE', t.title || '', t.color || '#334e86', Number(t.target) || 0, t.active !== false];
+    const wa = String(t.whatsapp || '').replace(/\D/g, '');
     const found = (await db.query('SELECT id FROM users WHERE id=$1 OR email=$2', [t.id, email])).rows[0];
-    if (found) { await db.query('UPDATE users SET name=$2,email=$3,role=$4,title=$5,color=$6,target=$7,active=$8,updated_at=now() WHERE id=$1', [found.id, ...v]); continue; }
+    if (found) { await db.query('UPDATE users SET name=$2,email=$3,role=$4,title=$5,color=$6,target=$7,active=$8,updated_at=now() WHERE id=$1', [found.id, ...v]); if (wa) await db.query('UPDATE users SET phone=$2 WHERE id=$1', [found.id, wa.length === 10 ? '91' + wa : wa]); continue; }
     const password = temp(t.name);
     await db.query('INSERT INTO users(id,name,email,role,title,color,target,active,password_hash,must_change_password) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true)', [t.id, ...v, await bcrypt.hash(password, 12)]);
+    if (wa) await db.query('UPDATE users SET phone=$2 WHERE id=$1', [t.id, wa.length === 10 ? '91' + wa : wa]);
     created.push({ name: t.name, email, password });
   }
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: process.env.APP_TIMEZONE || 'Asia/Kolkata' }).format(new Date());

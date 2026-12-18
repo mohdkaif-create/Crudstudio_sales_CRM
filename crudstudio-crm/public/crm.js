@@ -358,7 +358,7 @@ const pagesOf=u=>u.role==='owner'?VIEWS.map(v=>v[0]):['dashboard','followups','n
 const canPage=k=>!!ME&&pagesOf(ME).includes(k);
 const allowed=()=>VIEWS.filter(v=>canPage(v[0]));
 /* owner-set targets and page access (demo keeps them in the browser; the live version saves them on the server) */
-function applyUcfg(){const c=S&&S.ucfg;if(!c)return;USERS.forEach(u=>{const x=c[u.id];if(!x)return;if(x.t!=null)u.t=x.t;if(x.pages)u.pages=x.pages})}
+function applyUcfg(){const c=S&&S.ucfg;if(!c)return;USERS.forEach(u=>{const x=c[u.id];if(!x)return;if(x.t!=null)u.t=x.t;if(x.pages)u.pages=x.pages;if(x.wa!=null)u.wa=x.wa})}
 function updUser(id,patch,done){api('/api/admin/users',{id,...patch}).then(r=>{setUsers(r.users);const me=r.users.find(u=>u.id===ME.id);if(me)Object.assign(ME,me);render();done&&done()}).catch(x=>{if(!x.quiet)toast(x.message);render()})}
 const F0=()=>({q:'',stage:'',owner:'',source:'',service:'',city:'',fu:'',sort:'next'});
 let mwho='';
@@ -417,11 +417,11 @@ function dashboard(){
  const months=[...Array(6)].map((_,k)=>{const d=new Date(T0.getFullYear(),T0.getMonth()-5+k,1);const key=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;return[MON[d.getMonth()],pays.filter(i=>monthKey(i.paidOn)===key).reduce((a,i)=>a+i.paid,0)]});
  const mm=Math.max(1,...months.map(m=>m[1]));
  const up=MM.filter(m=>m.status==='Scheduled'&&m.date>=TODAY).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).slice(0,5);
- const fuAll=open.filter(l=>l.next&&diff(l.next)<=0&&(isOwner()||l.owner===ME.id)).sort((a,b)=>a.next.localeCompare(b.next)),fu=fuAll.slice(0,6);
+ const fuAll=open.filter(l=>l.next&&diff(l.next)<=0&&(isOwner()||l.owner===ME.id)).sort((a,b)=>fuKey(a).localeCompare(fuKey(b))),fu=fuAll.slice(0,6);
  const TK=myTasks().filter(taskOpen).sort((a,b)=>a.due.localeCompare(b.due));
  const meetRows=up.map(m=>{const l=lead(m.lead);return `<div class="row click" data-lead="${m.lead}"><div class="when"><b>${pd(m.date).getDate()}</b>${diff(m.date)===0?'Today':MON[pd(m.date).getMonth()]}</div><div class="t"><b>${esc(l.company)}</b><small>${esc(m.time)} · ${esc(m.title)} · ${esc(m.mode)}</small></div>${av(m.owner)}</div>`}).join('')||'<p class="empty">No meetings scheduled.</p>';
  const funnel=`<div class="bars">${counts.map(([s,n,v])=>`<div class="bar ${s==='Won'?'acc':''}"><span>${esc(SL(s))}</span><u><s style="width:${n/mx*100}%"></s></u><em>${n} · ${sh(v)}</em></div>`).join('')}</div>`;
- const fuRows=fu.map(l=>`<div class="row"><div class="t click" data-lead="${l.id}"><b>${esc(l.company)}</b><small class="${diff(l.next)<0?'od':''}">${rel(l.next)} · ${esc(SL(l.stage))}${isOwner()?' · '+esc(um(l.owner).n):''}</small>${l.nextNote?`<small class="fun">📝 ${esc(l.nextNote)}</small>`:''}</div>${canEdit(l)?`<button class="btn sm" data-nstep="${l.id}">Done</button>`:av(l.owner)}</div>`).join('')||'<p class="empty">No follow-ups due. You are all caught up.</p>';
+ const fuRows=fu.map(l=>`<div class="row"><div class="t click" data-lead="${l.id}"><b>${esc(l.company)}</b><small class="${diff(l.next)<0?'od':''}">${rel(l.next)}${l.nextTime?' '+t12(l.nextTime):''} · ${esc(SL(l.stage))}${isOwner()?' · '+esc(um(l.owner).n):''}</small>${l.nextNote?`<small class="fun">📝 ${esc(l.nextNote)}</small>`:''}</div>${canEdit(l)?`<button class="btn sm" data-nstep="${l.id}">Done</button>`:av(l.owner)}</div>`).join('')||'<p class="empty">No follow-ups due. You are all caught up.</p>';
  const emptyBox=!S.leads.length?`<div class="card" style="align-items:flex-start"><h2>No data yet</h2><p style="margin:0;color:var(--mut)">Start by adding your first lead. Meetings, quotations, projects and payments build up from there.${isOwner()?' To show the product, load the sample demo data from Team &amp; targets.':''}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="newLead">+ Add first lead</button>${isOwner()?'<button class="btn" data-act="reset">Load demo data</button>':''}</div></div>`:'';
  const pwBanner=ME.mustChange?`<div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;border-left:4px solid var(--acc)"><div><b>You are signed in with a temporary password.</b><p style="margin:2px 0 0;color:var(--mut)">Set your own password so only you can open your account.</p></div><button class="btn pri" data-act="chpw">Set password</button></div>`:'';
  const head=`<div class="hd"><div><h1>${greet()}, ${esc(fn(ME))}</h1><p>${WD[T0.getDay()]}, ${T0.getDate()} ${MON[T0.getMonth()]} ${T0.getFullYear()} · ${esc(roleName(ME))}${isOwner()?' · full company view':' · your leads and tasks'}</p></div><div class="acts">${isOwner()?'<button class="btn nav2" data-act="newTask">Assign task</button>':'<a class="btn" href="#tasks">My tasks</a>'}</div></div>`;
@@ -486,7 +486,7 @@ function leads(){
  <select id="lsort" aria-label="Sort"><option value="next" ${F.sort==='next'?'selected':''}>Sort: follow-up date</option><option value="value" ${F.sort==='value'?'selected':''}>Sort: highest value</option><option value="new" ${F.sort==='new'?'selected':''}>Sort: newest first</option><option value="az" ${F.sort==='az'?'selected':''}>Sort: company A–Z</option></select>
  ${busy?'<button class="btn ghost sm" data-act="clrF">Clear filters</button>':''}</div>
  <div class="tbl scroll"><table class="stack"><thead><tr><th>Company</th><th>Service</th><th class="num">Value</th><th>Stage</th><th>Owner</th><th>${lostV?'Reason lost':'Next follow-up'}</th><th>Source</th></tr></thead><tbody>
- ${rows.map(l=>`<tr data-lead="${l.id}"><td><b>${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(l.city)}${l.phone?' · '+esc(l.phone):''}</small></td><td>${esc(l.service)}</td><td class="num">${inr(l.value)}</td><td>${SP(l.stage)}</td><td>${whoTag(l.owner)}</td>${lostV?`<td>${esc(l.lost||'—')}</td>`:`<td class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?`${fd(l.next)} <small>${rel(l.next)}</small>`:'—'}</td>`}<td>${esc(l.source)}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">${busy?'No leads match these filters.':lostV?'No lost leads.':'No leads here yet.'}</td></tr>`}
+ ${rows.map(l=>`<tr data-lead="${l.id}"><td><b>${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(l.city)}${l.phone?' · '+esc(l.phone):''}</small></td><td>${esc(l.service)}</td><td class="num">${inr(l.value)}</td><td>${SP(l.stage)}</td><td>${whoTag(l.owner)}</td>${lostV?`<td>${esc(l.lost||'—')}</td>`:`<td class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?`${fd(l.next)}${l.nextTime?' · '+t12(l.nextTime):''} <small>${rel(l.next)}</small>`:'—'}</td>`}<td>${esc(l.source)}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">${busy?'No leads match these filters.':lostV?'No lost leads.':'No leads here yet.'}</td></tr>`}
  </tbody></table></div>${S.sample?'<p class="note-s">Sample data for the demo version.</p>':''}`;
 }
 
@@ -755,10 +755,10 @@ let fuwho='me';
 const fuList=()=>S.leads.filter(l=>OPEN.includes(l.stage)&&(isOwner()?(fuwho==='all'||(fuwho==='me'?l.owner===ME.id:l.owner===fuwho)):l.owner===ME.id));
 const FUG=[['over','Overdue','bad'],['today','Today','acc'],['tom','Tomorrow',''],['week','This week',''],['later','Later',''],['none','No follow-up date','mut']];
 const fuGroup=l=>{if(!l.next)return'none';const d=diff(l.next);return d<0?'over':d===0?'today':d===1?'tom':d<=7?'week':'later'};
-function fuRow(l){const d=l.next?diff(l.next):null;return `<div class="furow"><div class="t click" data-lead="${l.id}"><b>${esc(l.company)}</b><small>${esc(l.contact)}${l.phone?' · '+esc(l.phone):''} · ${esc(SL(l.stage))}${isOwner()?' · '+esc(um(l.owner).n):''}</small>${l.nextNote?`<small class="fun">📝 ${esc(l.nextNote)}</small>`:''}</div><div class="fud ${d!==null&&d<0?'od':''}">${l.next?`<b>${fd(l.next)}</b><small>${rel(l.next)}</small>`:'<small>not set</small>'}</div><div class="fua">${l.phone?`<a class="btn sm ghost" href="tel:${esc(l.phone.replace(/\s/g,''))}">Call</a>`:''}<button class="btn sm ghost" data-fudate="${l.id}">Change date</button><button class="btn sm pri" data-nstep="${l.id}">Done · next step</button></div></div>`}
+function fuRow(l){const d=l.next?diff(l.next):null;return `<div class="furow"><div class="t click" data-lead="${l.id}"><b>${esc(l.company)}</b><small>${esc(l.contact)}${l.phone?' · '+esc(l.phone):''} · ${esc(SL(l.stage))}${isOwner()?' · '+esc(um(l.owner).n):''}</small>${l.nextNote?`<small class="fun">📝 ${esc(l.nextNote)}</small>`:''}</div><div class="fud ${d!==null&&d<0?'od':''}">${l.next?`<b>${fd(l.next)}${l.nextTime?` <span class="fut">${t12(l.nextTime)}</span>`:''}</b><small>${rel(l.next)}</small>`:'<small>not set</small>'}</div><div class="fua">${l.phone?`<a class="btn sm ghost" href="tel:${esc(l.phone.replace(/\s/g,''))}">Call</a>`:''}<button class="btn sm ghost" data-fudate="${l.id}">Change date</button><button class="btn sm pri" data-nstep="${l.id}">Done · next step</button></div></div>`}
 function followups(){
  const all=fuList(),g=Object.fromEntries(FUG.map(([k])=>[k,[]]));
- all.forEach(l=>g[fuGroup(l)].push(l));Object.values(g).forEach(a=>a.sort((x,y)=>(x.next||'').localeCompare(y.next||'')||y.value-x.value));
+ all.forEach(l=>g[fuGroup(l)].push(l));Object.values(g).forEach(a=>a.sort((x,y)=>fuKey(x).localeCompare(fuKey(y))||y.value-x.value));
  const due=g.over.length+g.today.length;
  return `<div class="hd"><div><h1>Follow-ups</h1><p>${due?`<b style="color:var(--bad)">${due} due now</b> · `:''}${all.filter(l=>l.next).length} scheduled · after every call choose the next step: move the lead ahead (even skip a stage) or set the next follow-up</p></div>${isOwner()?`<div class="acts"><select id="fuwho" aria-label="Whose follow-ups"><option value="me" ${fuwho==='me'?'selected':''}>My follow-ups</option><option value="all" ${fuwho==='all'?'selected':''}>Everyone</option>${USERS.filter(u=>u.id!==ME.id).map(u=>`<option value="${u.id}" ${fuwho===u.id?'selected':''}>${esc(u.n)}</option>`).join('')}</select></div>`:''}</div>
  <section class="kpis"><div class="kpi hi"><span>Overdue</span><b style="color:var(--bad)">${g.over.length}</b><small>missed dates</small></div><div class="kpi"><span>Today</span><b>${g.today.length}</b><small>call today</small></div><div class="kpi"><span>Next 7 days</span><b>${g.tom.length+g.week.length}</b><small>coming up</small></div><div class="kpi"><span>No date set</span><b>${g.none.length}</b><small>open leads without a follow-up</small></div></section>
@@ -768,11 +768,11 @@ function followups(){
 function nextStep(id,pre){
  const l=lead(id);if(!l||!canEdit(l))return;
  const cur=l.stage,opts=STAGES.map(st=>[st,(st===cur?'Stay at ':'')+SL(st)+(STAGES.indexOf(st)>STAGES.indexOf(cur)+1&&st!=='Lost'&&st!=='Won'?' (skip ahead)':'')]);
- modal('Next step — '+l.company,[{k:'what',l:'What happened? (call / meeting notes)',v:'',t:'area',w:1},{k:'stage',l:`Move lead to (now: ${SL(cur)})`,v:pre||cur,o:opts,w:1},{k:'next',l:'Next follow-up date',v:l.next&&diff(l.next)>0?l.next:dd(2),t:'date'},{k:'nextNote',l:'Follow-up about',v:'',w:1},{k:'lost',l:'Reason, if lost',v:l.lost&&l.lost!=='Marked lost'?l.lost:'',w:1}],'Save next step',v=>{
+ modal('Next step — '+l.company,[{k:'what',l:'What happened? (call / meeting notes)',v:'',t:'area',w:1},{k:'stage',l:`Move lead to (now: ${SL(cur)})`,v:pre||cur,o:opts,w:1},{k:'next',l:'Next follow-up date',v:l.next&&diff(l.next)>0?l.next:dd(2),t:'date'},{k:'nextTime',l:'Time',v:l.nextTime||'12:30',t:'time'},{k:'nextNote',l:'Follow-up about',v:'',w:1},{k:'lost',l:'Reason, if lost',v:l.lost&&l.lost!=='Marked lost'?l.lost:'',w:1}],'Save next step',v=>{
   if(v.what)log(l.id,'note',v.what);
   if(v.stage!==cur){if(v.stage==='Lost')l.lost=v.lost||'Marked lost';setStage(l.id,v.stage)}
-  if(OPEN.includes(l.stage)){l.next=v.next;l.nextNote=v.nextNote;if(v.next)log(l.id,'flag',`Follow-up set for ${fd(v.next)}${v.nextNote?' — '+v.nextNote:''}`)}else{l.next='';l.nextNote=''}
-  toast(v.stage!==cur?`${l.company} → ${SL(l.stage)}`:`Follow-up set for ${fd(v.next)}`);
+  if(OPEN.includes(l.stage)){l.next=v.next;l.nextTime=v.nextTime||'';l.nextNote=v.nextNote;if(v.next)log(l.id,'flag',`Follow-up set for ${fd(v.next)}${v.nextTime?', '+t12(v.nextTime):''}${v.nextNote?' — '+v.nextNote:''}`)}else{l.next='';l.nextNote=''}
+  toast(v.stage!==cur?`${l.company} → ${SL(l.stage)}`:`Follow-up set for ${fd(v.next)}${v.nextTime?', '+t12(v.nextTime):''}`);
   if(openLead)setTimeout(()=>drawer(openLead),60);
  },{after:'<p class="note-s" style="margin:4px 0 0">Pick any stage — e.g. from 20% straight to 60% if the proposal goes out without a meeting. Leave the stage as it is to just schedule the next follow-up.</p>'});
 }
@@ -780,9 +780,9 @@ function nextStep(id,pre){
 /* ---------- administration ---------- */
 function admin(){
  const lab=Object.fromEntries(VIEWS.map(v=>[v[0],v[1]]));
- return `<div class="hd"><div><h1>Administration</h1><p>Set each person's monthly target and choose which pages they can open. Owners always have full access.</p></div></div>
- <div class="card"><h2>Targets &amp; page access</h2><div class="tbl scroll" style="border:0"><table class="adm"><thead><tr><th>Person</th><th class="num">Monthly target (₹)</th>${PAGE_KEYS.map(k=>`<th class="pc">${esc(lab[k])}</th>`).join('')}<th></th></tr></thead><tbody>
- ${USERS.map(u=>{const own=u.role==='owner',pg=pagesOf(u);return `<tr data-urow="${u.id}"><td><div style="display:flex;gap:10px;align-items:center">${av(u.id)}<div><b>${esc(u.n)}</b><small style="display:block;color:var(--mut)">${own?esc(u.title)+' · Owner':'Employee'}</small></div></div></td><td class="num"><input type="number" min="0" step="5000" class="tgt" value="${u.t||0}" aria-label="Target for ${esc(u.n)}"></td>${PAGE_KEYS.map(k=>`<td class="pc">${own?'<span class="ck on">✓</span>':`<label class="ck"><input type="checkbox" data-pg="${k}" ${pg.includes(k)?'checked':''} aria-label="${esc(lab[k])} for ${esc(u.n)}"></label>`}</td>`).join('')}<td><button class="btn sm pri" data-usave="${u.id}">Save</button></td></tr>`}).join('')}
+ return `<div class="hd"><div><h1>Administration</h1><p>Set each person's monthly target and choose which pages they can open. Owners always have full access. Each person gets a WhatsApp message on their number when one of their follow-ups is due.</p></div></div>
+ <div class="card"><h2>Targets &amp; page access</h2><div class="tbl scroll" style="border:0"><table class="adm"><thead><tr><th>Person</th><th class="num">Monthly target (₹)</th><th>WhatsApp no. <small style="display:block;font-weight:400">follow-up reminders</small></th>${PAGE_KEYS.map(k=>`<th class="pc">${esc(lab[k])}</th>`).join('')}<th></th></tr></thead><tbody>
+ ${USERS.map(u=>{const own=u.role==='owner',pg=pagesOf(u);return `<tr data-urow="${u.id}"><td><div style="display:flex;gap:10px;align-items:center">${av(u.id)}<div><b>${esc(u.n)}</b><small style="display:block;color:var(--mut)">${own?esc(u.title)+' · Owner':'Employee'}</small></div></div></td><td class="num"><input type="number" min="0" step="5000" class="tgt" value="${u.t||0}" aria-label="Target for ${esc(u.n)}"></td><td><input type="tel" class="tgt wa" style="width:150px;text-align:left" placeholder="91 98765 43210" value="${esc(u.wa||'')}" aria-label="WhatsApp number for ${esc(u.n)}"></td>${PAGE_KEYS.map(k=>`<td class="pc">${own?'<span class="ck on">✓</span>':`<label class="ck"><input type="checkbox" data-pg="${k}" ${pg.includes(k)?'checked':''} aria-label="${esc(lab[k])} for ${esc(u.n)}"></label>`}</td>`).join('')}<td><button class="btn sm pri" data-usave="${u.id}">Save</button></td></tr>`}).join('')}
  </tbody></table></div><p class="note-s">Dashboard is always on. Team &amp; targets and Administration are for owners only. Invoices &amp; payments lets a person raise invoices and record payments; Project P&amp;L shows company spend. A person who loses a page stops seeing it the next time their screen refreshes.</p></div>`;
 }
 
@@ -799,7 +799,7 @@ function drawer(id){
  <div class="steps">${STAGES.map((s,k)=>`<button ${ro?'disabled':''} data-setstage="${s}" class="${s===l.stage?(s==='Lost'?'lost':'cur'):l.stage!=='Lost'&&k<si&&s!=='Lost'?'done':''}">${s==='Lost'?'Lost':PCT[s]+'%'}<br><small style="font-weight:500;opacity:.85">${SNAME[s]}</small></button>`).join('')}</div>
  <div class="facts"><div><span>Contact</span><b>${esc(l.contact)}</b><br><small>${esc(l.role)}</small></div><div><span>Phone</span><b>${esc(l.phone)}</b></div><div><span>Email</span><b>${esc(l.email)}</b></div><div><span>City</span><b>${esc(l.city)}</b></div><div><span>Source</span><b>${esc(l.source)}</b></div><div><span>Created</span><b>${fd(l.created)}</b></div>
  <div><span>Lead owner</span>${isOwner()?`<select id="downer">${USERS.map(t=>`<option value="${t.id}" ${t.id===l.owner?'selected':''}>${t.n}</option>`).join('')}</select>`:`<b>${esc(um(l.owner).n)}</b>`}</div>
- <div><span>Next follow-up${l.nextNote?` <i style="font-style:normal;color:var(--mut)">· ${esc(l.nextNote)}</i>`:''}</span>${ro?`<b>${l.next?fd(l.next):'—'}</b>`:`<input id="dnext" type="date" value="${esc(l.next)}">`}</div>
+ <div><span>Next follow-up${l.nextNote?` <i style="font-style:normal;color:var(--mut)">· ${esc(l.nextNote)}</i>`:''}</span>${ro?`<b>${l.next?fuWhen(l):'—'}</b>`:`<span style="display:flex;gap:6px"><input id="dnext" type="date" value="${esc(l.next)}"><input id="dnexttime" type="time" value="${esc(l.nextTime||'')}" aria-label="Follow-up time"></span>`}</div>
  <div class="wide"><span>Description / remarks</span><b style="white-space:pre-wrap;font-weight:500">${l.remark?esc(l.remark):'—'}</b></div></div>
  ${ro?'':`<div class="dacts">${OPEN.includes(l.stage)?`<button class="btn sm pri" data-nstep="${l.id}">Next step</button>`:''}<button class="btn sm" data-act="meetFor">${ic('meet',15)} Schedule meeting</button><button class="btn sm" data-act="quoteFor">${ic('quotes',15)} Create quote</button>${isOwner()?`<button class="btn sm nav2" data-act="taskFor">${ic('tasks',15)} Assign task</button>`:''}<button class="btn sm" data-act="editLead">Edit lead</button></div>
  <div class="sec"><h3>Add a note or call log</h3><div class="note"><input id="dnote" placeholder="e.g. Called, wants a demo next week" aria-label="Note"><button class="btn sm pri" data-act="addNote">Add</button></div></div>`}
@@ -825,6 +825,8 @@ function closeModal(done){$('#modal').classList.remove('on');if(!done&&onCancel)
 const leadOpts=(blank)=>(blank?[['','No lead']]:[]).concat(myLeads().filter(l=>l.stage!=='Lost').map(l=>[l.id,l.company]));
 
 /* same phone number = same lead (compares the last 10 digits, so +91 / spaces / dashes do not matter) */
+const fuWhen=l=>l.next?`${fd(l.next)}${l.nextTime?', '+t12(l.nextTime):''}`:'';
+const fuKey=l=>(l.next||'9')+' '+(l.nextTime||'99');
 const phKey=p=>{const d=String(p||'').replace(/\D/g,'');return d.length>=10?d.slice(-10):''};
 const dupLead=(ph,except)=>{const k=phKey(ph);return k?S.leads.find(x=>x.id!==except&&phKey(x.phone)===k):null};
 const dupMsg=d=>`⚠ This phone number already exists — <b>${esc(d.company)}</b> (${esc(d.contact)}) · lead owner <b>${esc(um(d.owner).n)}</b> · ${esc(SL(d.stage))} <button type="button" class="btn sm" data-duplead="${d.id}">Open that lead</button>`;
@@ -833,6 +835,7 @@ function leadForm(l){
  const f=[{k:'company',l:'Company',v:l.company,r:1,w:1},{k:'contact',l:'Contact person',v:l.contact,r:1},{k:'role',l:'Designation',v:l.role},{k:'phone',l:'Phone',v:l.phone,t:'tel'},{k:'email',l:'Email',v:l.email,t:'email'},{k:'service',l:'Service',v:l.service,o:SERVICES.map(s=>s[0])},{k:'value',l:'Deal value (₹)',v:l.value,t:'number',r:1},{k:'source',l:'Source',v:l.source,o:SOURCES},{k:'city',l:'City',v:l.city}];
  if(isOwner())f.push({k:'owner',l:'Lead owner',v:l.owner,o:USERS.map(t=>[t.id,t.n])});
  f.push({k:'next',l:'Next follow-up',v:l.next,t:'date'});
+ f.push({k:'nextTime',l:'Follow-up time',v:l.nextTime||'',t:'time'});
  f.push({k:'remark',l:'Description / remarks',v:l.remark||'',t:'area',w:1});
  modal(e?'Edit lead':'New lead',f,e?'Save changes':'Add lead',v=>{
   v.value=Number(v.value)||0;if(!isOwner())v.owner=l.owner||ME.id;
@@ -951,6 +954,19 @@ function checkPops(){
  }
  un.forEach(n=>{shown.add(n.id);popCard(n)});
 }
+/* at follow-up time: pop up on the screen of the lead owner (WhatsApp is sent by the server) */
+const fuFired=new Set(),fuSnooze=new Map();
+function fuAlarm(){
+ if(!ME||!S||$('#modal').classList.contains('on'))return;
+ const now=new Date(),hm=`${pad(now.getHours())}:${pad(now.getMinutes())}`;
+ const due=S.leads.filter(l=>l.owner===ME.id&&OPEN.includes(l.stage)&&l.next===TODAY&&l.nextTime&&l.nextTime<=hm&&!fuFired.has(l.id+'|'+l.next+'|'+l.nextTime)&&!(Date.now()-(fuSnooze.get(l.id)||0)<15*60e3));
+ if(!due.length)return;
+ due.forEach(l=>fuFired.add(l.id+'|'+l.next+'|'+l.nextTime));
+ const l=due[0];
+ modal('⏰ Follow-up time — '+l.company,[],'Done · next step',()=>{setTimeout(()=>nextStep(l.id),80)},{html:`<div class="tpop"><b>${esc(l.company)}</b><span style="font-size:13.5px">${esc(l.contact)}${l.phone?` · <a href="tel:${esc(l.phone.replace(/\s/g,''))}">${esc(l.phone)}</a>`:''}</span>${l.nextNote?`<span style="font-size:13.5px">📝 ${esc(l.nextNote)}</span>`:''}<div class="tmeta"><div><span>Time</span>${t12(l.nextTime)}</div><div><span>Stage</span>${esc(SL(l.stage))}</div></div></div>${due.length>1?`<p class="note-s" style="margin:8px 0 0">+${due.length-1} more follow-up${due.length>2?'s':''} due — see Follow-ups.</p>`:''}`,cancel:'Remind me in 15 min',onCancel:()=>{fuFired.delete(l.id+'|'+l.next+'|'+l.nextTime);fuSnooze.set(l.id,Date.now())}});
+}
+setInterval(fuAlarm,30000);
+setTimeout(()=>fuAlarm(),4000);
 function popCard(n){
  const d=document.createElement('div');d.className='pop';d.dataset.nid=n.id;
  d.innerHTML=`<span class="dot">${ic(n.kind==='task'?'task':n.kind==='won'?'flag':n.kind==='meet'?'meet':'leads')}</span><div style="flex:1;cursor:pointer" data-nopen="${n.id}">${esc(n.text)}<small>${ago(n.at)}</small></div><button aria-label="Dismiss" data-ndis="${n.id}">×</button>`;
@@ -1050,7 +1066,7 @@ document.addEventListener('click',e=>{
  if(d.inv){viewInv(d.inv);return}
  if(d.conv){convForm(d.conv);return}
  if(d.tgt){const u=um(d.tgt);modal('Monthly target — '+u.n,[{k:'t',l:'Target (₹ collected per month)',v:u.t||0,t:'number',r:1}],'Save target',v=>{const b=$('#mform button[type=submit]');b.disabled=true;updUser(u.id,{t:Math.max(0,Math.round(+v.t||0))},()=>{closeModal(true);toast('Target saved for '+u.n)});return false});return}
- if(d.usave){const row=t.closest('tr'),u=um(d.usave),patch={t:Math.max(0,Math.round(+row.querySelector('.tgt').value||0))};if(u.role!=='owner')patch.pages=[...row.querySelectorAll('[data-pg]:checked')].map(x=>x.dataset.pg);t.disabled=true;updUser(u.id,patch,()=>toast('Saved for '+u.n));return}
+ if(d.usave){const row=t.closest('tr'),u=um(d.usave),patch={t:Math.max(0,Math.round(+row.querySelector('.tgt:not(.wa)').value||0)),wa:row.querySelector('.wa').value.trim()};if(u.role!=='owner')patch.pages=[...row.querySelectorAll('[data-pg]:checked')].map(x=>x.dataset.pg);t.disabled=true;updUser(u.id,patch,()=>toast('Saved for '+u.n));return}
  if(d.attrm){const a=attOf(d.attrm,d.attday);if(!a)return;modal('Attendance remark — '+um(d.attrm).n+', '+fd(d.attday),[{k:'rm',l:'Description / remarks',v:a.rm||'',t:'area',w:1}],'Save remark',v=>{a.rm=v.rm;toast('Remark saved')});return}
  if(d.lvok||d.lvno){const x=S.leaves.find(v=>v.id===(d.lvok||d.lvno));x.status=d.lvok?'Approved':'Rejected';if(d.lvok)applyLeave(x);S.notifs.filter(n=>n.ref===x.id).forEach(n=>n.read=true);notify(x.uid,'leave',x.id,`${ME.n} ${d.lvok?'approved':'rejected'} your ${x.type.toLowerCase()} for ${fd(x.from)}${x.to!==x.from?' – '+fd(x.to):''}`);save();toast('Leave '+x.status.toLowerCase());render();return}
  if(d.act==='fall'){fall=!fall;render();return}
@@ -1087,12 +1103,12 @@ document.addEventListener('click',e=>{
  if(d.duplead){closeModal(true);drawer(d.duplead);return}
  if(d.mcal!==undefined){if(d.mcal==='0'){mcal=TODAY.slice(0,7);mday=TODAY}else{mcal=mshift(mcal,+d.mcal);mday=mcal===TODAY.slice(0,7)?TODAY:mcal+'-01'}render();return}
  if(d.mday){mday=d.mday;render();setTimeout(()=>document.querySelector('.calc')?.nextElementSibling?.scrollIntoView({behavior:'smooth',block:'nearest'}),50);return}
- if(d.fudate){const l=lead(d.fudate);if(!l||!canEdit(l))return;modal('Follow-up date — '+l.company,[{k:'next',l:'Next follow-up',v:l.next||dd(1),t:'date',r:1},{k:'nextNote',l:'Follow-up about',v:l.nextNote||'',w:1}],'Save',v=>{l.next=v.next;l.nextNote=v.nextNote;log(l.id,'flag',`Follow-up moved to ${fd(v.next)}${v.nextNote?' — '+v.nextNote:''}`);toast('Follow-up set for '+fd(v.next))});return}
+ if(d.fudate){const l=lead(d.fudate);if(!l||!canEdit(l))return;modal('Follow-up date — '+l.company,[{k:'next',l:'Next follow-up',v:l.next||dd(1),t:'date',r:1},{k:'nextTime',l:'Time',v:l.nextTime||'12:30',t:'time'},{k:'nextNote',l:'Follow-up about',v:l.nextNote||'',w:1}],'Save',v=>{l.next=v.next;l.nextTime=v.nextTime||'';l.nextNote=v.nextNote;log(l.id,'flag',`Follow-up moved to ${fd(v.next)}${v.nextTime?', '+t12(v.nextTime):''}${v.nextNote?' — '+v.nextNote:''}`);toast('Follow-up set for '+fd(v.next))});return}
  if(d.stage!==undefined){F.stage=d.stage;render();return}
  if(d.mtab){mtab=d.mtab;render();return}
  if(d.ttab){ttab=d.ttab;render();return}
  if(d.task){const tk=S.tasks.find(x=>x.id===d.task);if(tk?.lead&&vis(lead(tk.lead)))drawer(tk.lead);return}
- if(d.done){const m=S.meets.find(x=>x.id===d.done);const ml=lead(m.lead),ed=ml&&canEdit(ml)&&OPEN.includes(ml.stage);modal('Meeting outcome',[{k:'outcome',l:'What was decided?',v:'Requirements clear, send proposal',t:'area',w:1},...(ed?[{k:'stage',l:`Move lead to (now: ${SL(ml.stage)})`,v:ml.stage==='Lead'?'Meeting':ml.stage,o:STAGES.map(st=>[st,(st===ml.stage?'Stay at ':'')+SL(st)]),w:1},{k:'next',l:'Next follow-up',v:dd(2),t:'date'},{k:'nextNote',l:'Follow-up about',v:'',w:1}]:[])],'Mark done',v=>{m.status='Done';m.outcome=v.outcome;log(m.lead,'meet','Meeting done — '+v.outcome);if(ed){const was=ml.stage;if(v.stage!==was){if(v.stage==='Lost')ml.lost=v.outcome||'Marked lost';if(v.stage==='Won'||v.stage==='Lost')setStage(ml.id,v.stage);else{ml.stage=v.stage;log(ml.id,'flag',`Moved from ${SL(was)} to ${SL(v.stage)}`)}}if(OPEN.includes(ml.stage)){ml.next=v.next;ml.nextNote=v.nextNote}}toast('Meeting marked done')});return}
+ if(d.done){const m=S.meets.find(x=>x.id===d.done);const ml=lead(m.lead),ed=ml&&canEdit(ml)&&OPEN.includes(ml.stage);modal('Meeting outcome',[{k:'outcome',l:'What was decided?',v:'Requirements clear, send proposal',t:'area',w:1},...(ed?[{k:'stage',l:`Move lead to (now: ${SL(ml.stage)})`,v:ml.stage==='Lead'?'Meeting':ml.stage,o:STAGES.map(st=>[st,(st===ml.stage?'Stay at ':'')+SL(st)]),w:1},{k:'next',l:'Next follow-up',v:dd(2),t:'date'},{k:'nextTime',l:'Time',v:'12:30',t:'time'},{k:'nextNote',l:'Follow-up about',v:'',w:1}]:[])],'Mark done',v=>{m.status='Done';m.outcome=v.outcome;log(m.lead,'meet','Meeting done — '+v.outcome);if(ed){const was=ml.stage;if(v.stage!==was){if(v.stage==='Lost')ml.lost=v.outcome||'Marked lost';if(v.stage==='Won'||v.stage==='Lost')setStage(ml.id,v.stage);else{ml.stage=v.stage;log(ml.id,'flag',`Moved from ${SL(was)} to ${SL(v.stage)}`)}}if(OPEN.includes(ml.stage)){ml.next=v.next;ml.nextTime=v.nextTime||'';ml.nextNote=v.nextNote}}toast('Meeting marked done')});return}
  if(d.qa){const q=S.quotes.find(x=>x.id===d.qa);q.status='Accepted';setStage(q.lead,'Won');if(openQ)viewQuote(q.id);render();return}
  if(d.qr){const q=S.quotes.find(x=>x.id===d.qr);q.status='Rejected';log(q.lead,'mail',q.id+' rejected by client');save();toast(q.id+' marked rejected');render();return}
  if(d.pay){const i=S.invoices.find(x=>x.id===d.pay);modal('Record payment — '+i.id,[{k:'amt',l:'Amount received (₹)',v:i.amount-i.paid,t:'number',r:1},{k:'on',l:'Received on',v:TODAY,t:'date'},{k:'mode',l:'Mode',v:'Bank transfer',o:['Bank transfer','UPI','Cheque','Cash']},{k:'remark',l:'Remarks (UTR / cheque no. / note)',v:'',t:'area',w:1}],'Save payment',v=>{const a=Math.min(Number(v.amt)||0,i.amount-i.paid);i.paid+=a;i.paidOn=v.on;i.mode=v.mode;if(v.remark)i.remark=(i.remark?i.remark+' · ':'')+`${fd(v.on)}: ${v.remark}`;const p=S.projects.find(x=>x.id===i.project);log(p.lead,'money',`Payment ${inr(a)} received via ${v.mode} for ${i.id}`);const ow=lead(p.lead).owner;if(ow!==ME.id)notify(ow,'lead',p.lead,`Payment of ${inr(a)} received from ${lead(p.lead).company}`);toast(inr(a)+' recorded');if(openQ===i.id)setTimeout(()=>viewInv(i.id),60)});return}
@@ -1130,6 +1146,7 @@ document.addEventListener('change',e=>{
  if(t.dataset.ms){const[pid,k]=t.dataset.ms.split(':');const p=S.projects.find(x=>x.id===pid);p.ms[k].d=t.checked;log(p.lead,'flag',`${p.ms[k].n} ${t.checked?'completed':'reopened'} (${progOf(p)}%)`);save();render()}
  if(t.id==='downer'){const l=lead(openLead);l.owner=t.value;log(openLead,'note','Lead owner changed to '+um(t.value).n);if(t.value!==ME.id)notify(t.value,'lead',l.id,`${ME.n} assigned you the lead ${l.company}`);save();render();toast('Lead assigned to '+um(t.value).n)}
  if(t.id==='dnext'){lead(openLead).next=t.value;save();render()}
+ if(t.id==='dnexttime'){lead(openLead).nextTime=t.value;save();render()}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='dnote'){e.preventDefault();document.querySelector('[data-act=addNote]').click()}});
 let drag=null;
