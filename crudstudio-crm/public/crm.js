@@ -824,6 +824,10 @@ function modal(title,fields,btn,fn,o={}){
 function closeModal(done){$('#modal').classList.remove('on');if(!done&&onCancel){const c=onCancel;onCancel=null;c()}onCancel=null;if(!openLead)$('#scrim').classList.remove('on');setTimeout(checkPops,250);if(stale)setTimeout(()=>refresh(false),400)}
 const leadOpts=(blank)=>(blank?[['','No lead']]:[]).concat(myLeads().filter(l=>l.stage!=='Lost').map(l=>[l.id,l.company]));
 
+/* same phone number = same lead (compares the last 10 digits, so +91 / spaces / dashes do not matter) */
+const phKey=p=>{const d=String(p||'').replace(/\D/g,'');return d.length>=10?d.slice(-10):''};
+const dupLead=(ph,except)=>{const k=phKey(ph);return k?S.leads.find(x=>x.id!==except&&phKey(x.phone)===k):null};
+const dupMsg=d=>`⚠ This phone number already exists — <b>${esc(d.company)}</b> (${esc(d.contact)}) · lead owner <b>${esc(um(d.owner).n)}</b> · ${esc(SL(d.stage))} <button type="button" class="btn sm" data-duplead="${d.id}">Open that lead</button>`;
 function leadForm(l){
  const e=!!l;l=l||{company:'',contact:'',role:'',phone:'',email:'',city:'Noida',source:'Website',service:SERVICES[0][0],value:'',owner:ME.id,next:dd(1)};
  const f=[{k:'company',l:'Company',v:l.company,r:1,w:1},{k:'contact',l:'Contact person',v:l.contact,r:1},{k:'role',l:'Designation',v:l.role},{k:'phone',l:'Phone',v:l.phone,t:'tel'},{k:'email',l:'Email',v:l.email,t:'email'},{k:'service',l:'Service',v:l.service,o:SERVICES.map(s=>s[0])},{k:'value',l:'Deal value (₹)',v:l.value,t:'number',r:1},{k:'source',l:'Source',v:l.source,o:SOURCES},{k:'city',l:'City',v:l.city}];
@@ -832,9 +836,12 @@ function leadForm(l){
  f.push({k:'remark',l:'Description / remarks',v:l.remark||'',t:'area',w:1});
  modal(e?'Edit lead':'New lead',f,e?'Save changes':'Add lead',v=>{
   v.value=Number(v.value)||0;if(!isOwner())v.owner=l.owner||ME.id;
+  const dup=dupLead(v.phone,e?l.id:null);if(dup){const w=$('#dupw');if(w){w.innerHTML=dupMsg(dup);w.hidden=false}toast(`Lead already exists with this number: ${dup.company} (${um(dup.owner).n})`);$('#m_phone').focus();return false}
   if(e){const was=l.owner;Object.assign(l,v);log(l.id,'note','Lead details updated');if(v.owner!==was&&v.owner!==ME.id)notify(v.owner,'lead',l.id,`${ME.n} assigned you the lead ${l.company}`);toast('Lead updated')}
   else{const id='L-'+(++S.seq.L);S.leads.unshift({id,...v,stage:'Lead',created:TODAY,lost:''});log(id,'flag','Lead created from '+v.source);if(v.owner!==ME.id)notify(v.owner,'lead',id,`${ME.n} assigned you a new lead: ${v.company}`);toast('Lead added: '+v.company);setTimeout(()=>drawer(id),60)}
  });
+ const ph=$('#m_phone');if(ph){const box=ph.closest('.fld,label,div')||ph.parentElement,w=document.createElement('div');w.id='dupw';w.className='dupw';w.hidden=true;box.after(w);
+  const chk=()=>{const d=dupLead(ph.value,e?l.id:null);w.hidden=!d;if(d)w.innerHTML=dupMsg(d)};ph.addEventListener('input',chk);chk()}
 }
 function meetForm(id,m0){
  const e=!!m0,l=lead(e?m0.lead:id);
@@ -1005,7 +1012,7 @@ addEventListener('hashchange',()=>{if(!ME)return;closeDrawer();$('#menu').hidden
 
 document.addEventListener('click',e=>{
  if(!e.target.closest('#menu,#bell,#meBtn'))$('#menu').hidden=true;
- const t=e.target.closest('[data-mcal],[data-mday],[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
+ const t=e.target.closest('[data-duplead],[data-mcal],[data-mday],[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
  if(!t||e.target.closest('select,input,label.q'))return;
  const d=t.dataset;
  if(!ME)return;
@@ -1077,6 +1084,7 @@ document.addEventListener('click',e=>{
  if(d.tdone){setTask(d.tdone,'Done');render();return}
  if(d.setstage){nextStep(openLead,d.setstage);return}
  if(d.nstep){nextStep(d.nstep);return}
+ if(d.duplead){closeModal(true);drawer(d.duplead);return}
  if(d.mcal!==undefined){if(d.mcal==='0'){mcal=TODAY.slice(0,7);mday=TODAY}else{mcal=mshift(mcal,+d.mcal);mday=mcal===TODAY.slice(0,7)?TODAY:mcal+'-01'}render();return}
  if(d.mday){mday=d.mday;render();setTimeout(()=>document.querySelector('.calc')?.nextElementSibling?.scrollIntoView({behavior:'smooth',block:'nearest'}),50);return}
  if(d.fudate){const l=lead(d.fudate);if(!l||!canEdit(l))return;modal('Follow-up date — '+l.company,[{k:'next',l:'Next follow-up',v:l.next||dd(1),t:'date',r:1},{k:'nextNote',l:'Follow-up about',v:l.nextNote||'',w:1}],'Save',v=>{l.next=v.next;l.nextNote=v.nextNote;log(l.id,'flag',`Follow-up moved to ${fd(v.next)}${v.nextNote?' — '+v.nextNote:''}`);toast('Follow-up set for '+fd(v.next))});return}

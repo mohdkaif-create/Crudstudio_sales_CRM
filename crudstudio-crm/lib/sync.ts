@@ -61,6 +61,15 @@ export async function applyChanges(me: User, changes: Changes) {
     for (const c of COLLS) for (const r of changes[c]?.up || []) if (remap.has(r.id)) existing[c]!.delete(r.id);
   }
 
+  // ---- one lead per phone number (last 10 digits), for everyone ----
+  for (const r of changes.leads?.up || []) {
+    const old = existing.leads!.get(String(r.id));
+    const key = String(r.phone || '').replace(/\D/g, '').slice(-10);
+    if (key.length < 10 || (old && String(old.phone || '').replace(/\D/g, '').slice(-10) === key)) continue;
+    const dup = await select('leads', "right(regexp_replace(phone, '\\D', '', 'g'), 10) = $1 AND id <> $2", [key, String(r.id)]);
+    if (dup.length) throw new HttpError(409, `A lead with this phone number already exists: ${dup[0].company} (${dup[0].contact}).`);
+  }
+
   // ---- private notes: everyone (owners too) can only touch their own ----
   if (changes.pnotes) {
     for (const r of changes.pnotes.up || []) {
