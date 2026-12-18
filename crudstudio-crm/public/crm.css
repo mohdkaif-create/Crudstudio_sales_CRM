@@ -133,6 +133,7 @@ button{cursor:pointer}
 .tools input{flex:1;min-width:200px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .tools .xq{flex:1;min-width:200px;max-width:420px}
+.arp tr.off td{color:var(--mut);background:rgba(15,31,61,.025)}.arp thead th{position:sticky;top:0;z-index:1}.card h2 select{height:34px;border:1px solid var(--line);border-radius:7px;background:var(--card);font-size:14px;padding:0 8px;color:var(--ink)}
 .fut{display:inline-block;font-size:12px;font-weight:600;color:var(--acc);margin-left:4px}
 .dupw{grid-column:1/-1;background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;border-radius:8px;padding:10px 12px;font-size:13.5px;line-height:1.6}.dupw .btn{margin-left:6px;vertical-align:middle}
 .calh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.calh h2{margin:0 6px;min-width:150px;text-align:center}.calh .leg{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--mut)}
