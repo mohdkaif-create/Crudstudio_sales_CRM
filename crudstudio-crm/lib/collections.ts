@@ -13,12 +13,12 @@ const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map(x => s(x, 40))
 const ts = (v: unknown) => { const x = Number(v); return new Date(Number.isFinite(x) && x > 0 ? x : Date.now()); };
 const ms = (d: Date) => d.getTime();
 
-export const COLLS = ['leads', 'acts', 'meets', 'quotes', 'projects', 'invoices', 'expenses', 'tasks', 'notifs', 'leaves', 'att', 'pnotes'] as const;
+export const COLLS = ['leads', 'acts', 'meets', 'quotes', 'projects', 'invoices', 'expenses', 'tasks', 'notifs', 'leaves', 'att', 'pnotes', 'oexp'] as const;
 export type Coll = typeof COLLS[number];
 
 export const TABLE: Record<Coll, string> = {
   leads: 'leads', acts: 'activities', meets: 'meetings', quotes: 'quotes', projects: 'projects', invoices: 'invoices',
-  expenses: 'expenses', tasks: 'tasks', notifs: 'notifications', leaves: 'leaves', att: 'attendance', pnotes: 'private_notes',
+  expenses: 'expenses', tasks: 'tasks', notifs: 'notifications', leaves: 'leaves', att: 'attendance', pnotes: 'private_notes', oexp: 'office_expenses',
 };
 const snake = (k: string) => k.replace(/[A-Z]/g, m => '_' + m.toLowerCase());
 const camel = (k: string) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
@@ -72,6 +72,7 @@ export const toDb: Record<Coll, (o: Row) => Row> = {
   leaves: o => ({ id: s(o.id, 40), userId: s(o.uid, 40), fromDate: s(o.from, 10), toDate: s(o.to, 10), type: s(o.type, 40), reason: s(o.reason, 500), status: s(o.status, 20), at: ts(o.at) }),
   att: o => { const [u, d] = s(o.id, 60).split('|'); return { id: `${u}|${d}`, userId: u, date: d, checkIn: s(o.in, 5), checkOut: s(o.out, 5), status: s(o.st, 20), remark: s(o.rm, 1000) }; },
   pnotes: o => ({ id: s(o.id, 60), userId: s(o.uid, 40), title: s(o.title, 200), text: s(o.text, 20000), color: /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#ffffff', pin: !!o.pin, createdAt: ts(o.created), updatedAt: ts(o.updated) }),
+  oexp: o => ({ id: s(o.id, 60), date: s(o.date, 10), byId: s(o.by, 40), category: s(o.cat, 60), amount: Math.max(0, n(o.amount)), mode: s(o.mode, 30), description: s(o.desc, 1000), createdAt: ts(o.at) }),
 };
 
 export const toClient: Record<Coll, (r: Row) => Row> = {
@@ -87,6 +88,7 @@ export const toClient: Record<Coll, (r: Row) => Row> = {
   leaves: r => ({ id: r.id, uid: r.userId, from: r.fromDate, to: r.toDate, type: r.type, reason: r.reason, status: r.status, at: ms(r.at) }),
   att: r => ({ id: r.id, in: r.checkIn, out: r.checkOut, st: r.status, ...(r.remark ? { rm: r.remark } : {}) }),
   pnotes: r => ({ id: r.id, uid: r.userId, title: r.title, text: r.text, color: r.color, pin: r.pin, created: ms(r.createdAt), updated: ms(r.updatedAt) }),
+  oexp: r => ({ id: r.id, date: r.date, by: r.byId, cat: r.category, amount: r.amount, mode: r.mode, desc: r.description, at: ms(r.createdAt) }),
 };
 
 /** Comparable form of a client record (key order and types normalised through the DB shape). */

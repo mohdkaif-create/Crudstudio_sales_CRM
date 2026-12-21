@@ -18,6 +18,7 @@ const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const sh=n=>n>=1e7?'₹'+(n/1e7).toFixed(2)+' Cr':n>=1e5?'₹'+(n/1e5).toFixed(n>=1e6?1:2)+' L':n>=1e3?'₹'+(n/1e3).toFixed(0)+'K':'₹'+Math.round(n);
 const pl=(n,w)=>n+' '+w+(n===1?'':'s');
 const ICON={
+ office:'<path d="M4 7h16v12H4z"/><path d="M8 7V5h8v2"/><path d="M12 11v4M10 13h4"/>',
  followups:'<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><path d="M12 7v5l3 2"/>',
  notes:'<path d="M4 4h12l4 4v12H4z"/><path d="M8 10h8M8 14h8M8 18h5"/>',
  converted:'<path d="M20 6 9 17l-5-5"/><circle cx="12" cy="12" r="10"/>',
@@ -129,6 +130,7 @@ function seed(){
   if(st==='Done'&&k<12)D.notifs.push({id:'N'+(++D.seq.N),to:by,kind:'task',ref:t.id,text:`${um(asg).n} completed: ${t.title}`,at:created+3.6e6,read:false});
  });
  D.leads.forEach(l=>{if(l.stage==='New'||l.stage==='Contacted')l.stage='Lead'});
+ D.oexp=[[-1,'u3','Tea & snacks',340,'Cash','Tea and biscuits for client visit'],[-2,'u4','Travel & fuel',650,'UPI','Auto to Sector 62 client meeting'],[-3,'u5','Stationery & printing',1180,'UPI','Printouts of 3 proposals + files'],[-4,'u1','Internet & phone',1499,'Bank transfer','Office broadband — December'],[-6,'u6','Courier',220,'Cash','Agreement courier to Ghaziabad'],[-8,'u3','Travel & fuel',480,'UPI','Metro + auto, Dwarka site visit'],[-9,'u2','Repairs & maintenance',2300,'UPI','AC service'],[-12,'u4','Tea & snacks',260,'Cash','Team tea'],[-15,'u5','Cleaning & supplies',540,'Cash','Cleaning supplies'],[-21,'u6','Travel & fuel',900,'UPI','Cab to Noida Extension client'],[-26,'u1','Electricity & rent',18000,'Bank transfer','Office rent share'],[-33,'u3','Stationery & printing',760,'UPI','Visiting cards reprint']].map((x,k)=>({id:'OX'+(k+1),date:dd(x[0]),by:x[1],cat:x[2],amount:x[3],mode:x[4],desc:x[5],at:Date.now()-k*1000}));
  D.leads.forEach((l,i)=>{if(l.stage!=='Meeting'||D.meets.some(m=>m.lead===l.id&&m.status==='Done'))return;
   D.meets.forEach(m=>{if(m.lead===l.id&&m.status==='Scheduled')m.title='Follow-up meeting'});
   D.meets.push({id:'M-'+(++D.seq.M),lead:l.id,title:'Requirement discussion',date:dd(-2-i%6),time:['12:30','14:00','15:30','17:00'][i%4],mode:'Google Meet',owner:l.owner,team:[l.owner],by:l.owner,remark:'',status:'Done',outcome:'Requirements discussed, follow-up meeting fixed'})});
@@ -142,7 +144,7 @@ let S=null,ME=null;
 /* ---------- server sync ----------
    Every change is compared with the last copy received from the server and only the differences are sent.
    The server checks permissions, saves to PostgreSQL and returns the latest data for this person. */
-const COLLS=['leads','acts','meets','quotes','projects','invoices','expenses','tasks','notifs','leaves','pnotes'];
+const COLLS=['leads','acts','meets','quotes','projects','invoices','expenses','tasks','notifs','leaves','pnotes','oexp'];
 let BASE=null,SQ=[],busy=false,stale=false;
 const snap=s=>{const b={};COLLS.forEach(c=>b[c]=new Map((s[c]||[]).map(o=>[o.id,JSON.stringify(o)])));b.att=new Map(Object.entries(s.att||{}).map(([k,v])=>[k,JSON.stringify(v)]));return b};
 function diffState(){
@@ -350,11 +352,11 @@ function viewQuote(id){
 const closeQuote=()=>{openQ=null;$('#qview').hidden=true};
 
 /* ---------- views ---------- */
-const VIEWS=[['dashboard','Dashboard','main'],['followups','Follow-ups','main',3],['notes','My notes','main',3],['leads','Leads','sales'],['pipeline','Pipeline','sales'],['meetings','Meetings','sales'],['tasks','Tasks','sales'],['quotes','Quotations','sales'],['converted','Converted','sales'],['projects','Projects','delivery'],['payments','Invoices & payments','delivery',1],['finance','Project P&L','delivery',1],['attendance','Attendance','hr'],['team','Team & targets','admin',2],['admin','Administration','admin',2]];
+const VIEWS=[['dashboard','Dashboard','main'],['followups','Follow-ups','main',3],['notes','My notes','main',3],['office','Office expenses','main',3],['leads','Leads','sales'],['pipeline','Pipeline','sales'],['meetings','Meetings','sales'],['tasks','Tasks','sales'],['quotes','Quotations','sales'],['converted','Converted','sales'],['projects','Projects','delivery'],['payments','Invoices & payments','delivery',1],['finance','Project P&L','delivery',1],['attendance','Attendance','hr'],['team','Team & targets','admin',2],['admin','Administration','admin',2]];
 /* page access: owners see everything; for employees an owner picks the pages in Administration */
 const PAGE_KEYS=VIEWS.filter(v=>!v[3]||v[3]===1).filter(v=>v[0]!=='dashboard').map(v=>v[0]);
 const DEFP=VIEWS.filter(v=>!v[3]).map(v=>v[0]);
-const pagesOf=u=>u.role==='owner'?VIEWS.map(v=>v[0]):['dashboard','followups','notes',...(Array.isArray(u.pages)?u.pages:DEFP).filter(k=>PAGE_KEYS.includes(k))];
+const pagesOf=u=>u.role==='owner'?VIEWS.map(v=>v[0]):['dashboard','followups','notes','office',...(Array.isArray(u.pages)?u.pages:DEFP).filter(k=>PAGE_KEYS.includes(k))];
 const canPage=k=>!!ME&&pagesOf(ME).includes(k);
 const allowed=()=>VIEWS.filter(v=>canPage(v[0]));
 /* owner-set targets and page access (demo keeps them in the browser; the live version saves them on the server) */
@@ -803,6 +805,38 @@ function nextStep(id,pre){
  },{after:'<p class="note-s" style="margin:4px 0 0">Pick any stage — e.g. from 20% straight to 60% if the proposal goes out without a meeting. Leave the stage as it is to just schedule the next follow-up.</p>'});
 }
 
+
+/* ---------- office expenses: everyone adds, everyone sees ---------- */
+const OCAT=['Tea & snacks','Travel & fuel','Stationery & printing','Courier','Internet & phone','Electricity & rent','Repairs & maintenance','Cleaning & supplies','Software & subscriptions','Other'];
+let omonth=TODAY.slice(0,7),owho='',ocat='',oq='';
+const oList=()=>(S.oexp||[]);
+const canOx=x=>isOwner()||x.by===ME.id;
+function office(){
+ const mon=oList().filter(x=>x.date.startsWith(omonth));
+ const rows=mon.filter(x=>(!owho||x.by===owho)&&(!ocat||x.cat===ocat)&&(!oq||[x.desc,x.cat,um(x.by).n,x.mode].join(' ').toLowerCase().includes(oq.toLowerCase()))).sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
+ const tot=mon.reduce((a,x)=>a+x.amount,0),mine=mon.filter(x=>x.by===ME.id).reduce((a,x)=>a+x.amount,0),prev=oList().filter(x=>x.date.startsWith(mshift(omonth,-1))).reduce((a,x)=>a+x.amount,0);
+ const byP=USERS.map(u=>[u,mon.filter(x=>x.by===u.id).reduce((a,x)=>a+x.amount,0),mon.filter(x=>x.by===u.id).length]).filter(r=>r[1]).sort((a,b)=>b[1]-a[1]);
+ const byC=OCAT.map(c=>[c,mon.filter(x=>x.cat===c).reduce((a,x)=>a+x.amount,0)]).filter(r=>r[1]).sort((a,b)=>b[1]-a[1]),mx=Math.max(1,...byC.map(r=>r[1]));
+ return `<div class="hd"><div><h1>Office expenses</h1><p>Everyone can add what they spend for the office, and everyone can see all entries · ${mname(omonth)}</p></div><div class="acts" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-omon="-1" aria-label="Previous month">‹</button><b style="min-width:90px;text-align:center">${mname(omonth)}</b><button class="btn sm" data-omon="1" aria-label="Next month">›</button><button class="btn pri" data-act="newOx">+ Add expense</button></div></div>
+ <section class="kpis"><div class="kpi hi"><span>Spent this month</span><b>${inr(tot)}</b><small>${mon.length} ${mon.length===1?'entry':'entries'}</small></div><div class="kpi"><span>Last month</span><b>${inr(prev)}</b><small>${prev?(tot>=prev?'+':'')+Math.round((tot-prev)/prev*100)+'% this month':'—'}</small></div><div class="kpi"><span>Paid by you</span><b>${inr(mine)}</b><small>this month</small></div><div class="kpi"><span>Biggest head</span><b style="font-size:18px">${byC[0]?esc(byC[0][0]):'—'}</b><small>${byC[0]?inr(byC[0][1]):''}</small></div></section>
+ <div class="grid"><div class="card c5"><h2>Who spent how much</h2><div class="list">${byP.map(([u,a,n])=>`<div class="row"><div style="display:flex;gap:10px;align-items:center;flex:1;min-width:0">${av(u.id)}<div class="t"><b>${esc(u.n)}${u.id===ME.id?' <small style="display:inline">(you)</small>':''}</b><small>${n} ${n===1?'entry':'entries'}</small></div></div><b>${inr(a)}</b></div>`).join('')||'<p class="empty">Nothing spent this month.</p>'}</div></div>
+ <div class="card c7"><h2>By category</h2>${byC.map(([c,a])=>`<div class="ocb"><span>${esc(c)}</span><u><s style="width:${a/mx*100}%"></s></u><b>${inr(a)}</b></div>`).join('')||'<p class="empty">No expenses yet.</p>'}</div></div>
+ <div class="tools"><input class="xq" id="xq_office" data-oq="1" type="search" placeholder="Search description, person, category…" value="${esc(oq)}" aria-label="Search expenses"><select id="owho" aria-label="Paid by"><option value="">Everyone</option>${USERS.map(u=>`<option value="${u.id}" ${owho===u.id?'selected':''}>${esc(u.n)}</option>`).join('')}</select><select id="ocat" aria-label="Category"><option value="">All categories</option>${OCAT.map(c=>`<option ${ocat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+ <div class="tbl scroll"><table class="stack"><thead><tr><th>Date</th><th>Paid by</th><th>Category</th><th>Description</th><th>Mode</th><th class="num">Amount</th><th></th></tr></thead><tbody>
+ ${rows.map(x=>`<tr><td><b>${fd(x.date)}</b></td><td>${whoTag(x.by)}</td><td>${esc(x.cat)}</td><td>${esc(x.desc)||'—'}</td><td>${esc(x.mode)}</td><td class="num"><b>${inr(x.amount)}</b></td><td style="white-space:nowrap">${canOx(x)?`<button class="btn sm ghost" data-oxedit="${x.id}">Edit</button><button class="btn sm ghost danger" data-oxdel="${x.id}">Delete</button>`:''}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">${owho||ocat||oq?'No expenses match these filters.':'No office expenses this month. Use + Add expense.'}</td></tr>`}
+ ${rows.length?`<tr class="tot-row"><td colspan="5"><b>Total${owho||ocat||oq?' (filtered)':''}</b></td><td class="num"><b>${inr(rows.reduce((a,x)=>a+x.amount,0))}</b></td><td></td></tr>`:''}
+ </tbody></table></div>`;
+}
+function oxForm(x0){
+ modal(x0?'Edit office expense':'Add office expense',[{k:'date',l:'Date',v:x0?x0.date:TODAY,t:'date',r:1},{k:'amount',l:'Amount (₹)',v:x0?x0.amount:'',t:'number',r:1},{k:'cat',l:'Category',v:x0?x0.cat:'Tea & snacks',o:OCAT},{k:'mode',l:'Paid via',v:x0?x0.mode:'UPI',o:['UPI','Cash','Card','Bank transfer']},{k:'desc',l:'Description / remarks',v:x0?x0.desc:'',t:'area',w:1}],x0?'Save':'Add expense',v=>{
+  const amt=Math.round(Number(v.amount)||0);if(amt<=0){toast('Enter the amount');$('#m_amount').focus();return false}
+  if(x0)Object.assign(x0,{date:v.date,amount:amt,cat:v.cat,mode:v.mode,desc:v.desc});
+  else{S.oexp=S.oexp||[];S.oexp.push({id:'OX-'+ME.id+'-'+Date.now().toString(36),date:v.date,by:ME.id,cat:v.cat,amount:amt,mode:v.mode,desc:v.desc,at:Date.now()})}
+  if(v.date.slice(0,7)!==omonth)omonth=v.date.slice(0,7);
+  toast(x0?'Expense updated':`${inr(amt)} added to office expenses`);
+ });
+}
+
 /* ---------- administration ---------- */
 function admin(){
  const lab=Object.fromEntries(VIEWS.map(v=>[v[0],v[1]]));
@@ -1039,7 +1073,7 @@ $('#lform').addEventListener('submit',async e=>{
 });
 
 /* ---------- render & events ---------- */
-const R={followups,notes,dashboard,leads,pipeline,meetings,tasks,quotes,converted,projects,payments,finance,attendance,team,admin};
+const R={office,followups,notes,dashboard,leads,pipeline,meetings,tasks,quotes,converted,projects,payments,finance,attendance,team,admin};
 function cur(){const h=location.hash.slice(1);return R[h]&&allowed().some(v=>v[0]===h)?h:'dashboard'}
 function render(){
  if(!ME)return;
@@ -1054,7 +1088,7 @@ addEventListener('hashchange',()=>{if(!ME)return;closeDrawer();$('#menu').hidden
 
 document.addEventListener('click',e=>{
  if(!e.target.closest('#menu,#bell,#meBtn'))$('#menu').hidden=true;
- const t=e.target.closest('[data-duplead],[data-mcal],[data-mday],[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
+ const t=e.target.closest('[data-omon],[data-oxedit],[data-oxdel],[data-duplead],[data-mcal],[data-mday],[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
  if(!t||e.target.closest('select,input,label.q'))return;
  const d=t.dataset;
  if(!ME)return;
@@ -1112,6 +1146,7 @@ document.addEventListener('click',e=>{
  if(d.act==='mclose'){closeModal();return}
  if(d.act==='newLead'){leadForm();return}
  if(d.act==='newNote'){noteForm();return}
+ if(d.act==='newOx'){oxForm();return}
  if(d.act==='clrF'){const st=F.stage,so=F.sort;F=F0();F.stage=st;F.sort=so;const g=$('#gq');if(g)g.value='';render();return}
  if(d.act==='togLost'){showLost=!showLost;render();return}
  if(d.act==='editLead'){leadForm(lead(openLead));return}
@@ -1127,6 +1162,9 @@ document.addEventListener('click',e=>{
  if(d.tdone){setTask(d.tdone,'Done');render();return}
  if(d.setstage){nextStep(openLead,d.setstage);return}
  if(d.nstep){nextStep(d.nstep);return}
+ if(d.omon){omonth=mshift(omonth,+d.omon);render();return}
+ if(d.oxedit){const x=oList().find(y=>y.id===d.oxedit);if(x&&canOx(x))oxForm(x);return}
+ if(d.oxdel){const x=oList().find(y=>y.id===d.oxdel);if(!x||!canOx(x))return;modal('Delete this expense?',[],'Delete',()=>{S.oexp=S.oexp.filter(y=>y.id!==x.id);toast('Expense deleted')},{after:`<p style="margin:0">${inr(x.amount)} · ${esc(x.cat)} · ${fd(x.date)}${x.desc?' — '+esc(x.desc):''}</p>`});return}
  if(d.duplead){closeModal(true);drawer(d.duplead);return}
  if(d.mcal!==undefined){if(d.mcal==='0'){mcal=TODAY.slice(0,7);mday=TODAY}else{mcal=mshift(mcal,+d.mcal);mday=mcal===TODAY.slice(0,7)?TODAY:mcal+'-01'}render();return}
  if(d.mday){mday=d.mday;render();setTimeout(()=>document.querySelector('.calc')?.nextElementSibling?.scrollIntoView({behavior:'smooth',block:'nearest'}),50);return}
@@ -1150,6 +1188,7 @@ document.addEventListener('input',e=>{
  if(e.target.closest('#qitems')||e.target.id==='m_disc')qRecalc();
  if(e.target.id==='lq'){F.q=e.target.value;render()}
  if(e.target.id==='gq'){F.q=e.target.value;F.stage='all';if(cur()!=='leads')location.hash='leads';else render()}
+ if(e.target.dataset.oq){oq=e.target.value;render();return}
  if(e.target.dataset.nq){nq=e.target.value;render();return}
  if(e.target.dataset.xq){XQ[e.target.dataset.xq]=e.target.value;render()}
 });
@@ -1165,6 +1204,8 @@ document.addEventListener('change',e=>{
  if(t.id==='cvis'){cvis=t.value;render()}
  if(t.id==='fuwho'){fuwho=t.value;render()}
  if(t.id==='arwho'){arWho=t.value;render()}
+ if(t.id==='owho'){owho=t.value;render()}
+ if(t.id==='ocat'){ocat=t.value;render()}
  if(t.id==='arst'){arSt=t.value;render()}
  if(t.id==='tow'){towner=t.value;render()}
  if(t.id==='adate'){adate=t.value||TODAY;amonth=adate.slice(0,7);render()}

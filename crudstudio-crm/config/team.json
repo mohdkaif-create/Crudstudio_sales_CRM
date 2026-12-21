@@ -1,5 +1,5 @@
 [
-  { "id": "u1", "name": "Rishab Raj", "email": "rishab@crudstudio.com", "role": "OWNER", "title": "Founder", "color": "#0f1f3d", "target": 0 },
+  { "id": "u1", "name": "Rishabh Raj", "email": "rishabh@crudstudio.com", "role": "OWNER", "title": "Founder", "color": "#0f1f3d", "target": 0 },
   { "id": "u2", "name": "Najeebullah Siddiqui", "email": "najeebullah@crudstudio.com", "role": "OWNER", "title": "Co-founder", "color": "#334e86", "target": 0 },
   { "id": "u3", "name": "Salim Siddiqui", "email": "salim@crudstudio.com", "role": "EMPLOYEE", "title": "Employee", "color": "#ea580c", "target": 300000 },
   { "id": "u4", "name": "Mohd Kaif", "email": "kaif@crudstudio.com", "role": "EMPLOYEE", "title": "Employee", "color": "#0f9d58", "target": 250000 },

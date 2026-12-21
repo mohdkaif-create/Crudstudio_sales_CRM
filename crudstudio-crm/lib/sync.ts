@@ -82,6 +82,19 @@ export async function applyChanges(me: User, changes: Changes) {
     }
   }
 
+  // ---- office expenses: anyone adds their own; only the person who paid (or an owner) can change or delete ----
+  if (changes.oexp) {
+    for (const r of changes.oexp.up || []) {
+      const old = existing.oexp!.get(String(r.id));
+      if (me.role !== 'OWNER' && (r.by !== me.id || (old && old.by !== me.id))) deny('You can only add or change your own office expenses.');
+      if (!(Number(r.amount) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(r.date))) throw new HttpError(400, 'Enter a valid date and amount.');
+    }
+    for (const id of changes.oexp.del || []) {
+      const old = existing.oexp!.get(String(id));
+      if (me.role !== 'OWNER' && old && old.by !== me.id) deny('You can only delete your own office expenses.');
+    }
+  }
+
   // ---- permission checks for employees ----
   if (!owner) {
     const uid = me.id;
@@ -109,11 +122,11 @@ export async function applyChanges(me: User, changes: Changes) {
 
     for (const c of COLLS) {
       const ch = changes[c]; if (!ch) continue;
-      if (ch.del?.length && !(c === 'expenses' && finance) && c !== 'pnotes' && !(c === 'meets' && ch.del.every(id => existing.meets!.get(String(id))?.by === uid)))
+      if (ch.del?.length && !(c === 'expenses' && finance) && c !== 'pnotes' && c !== 'oexp' && !(c === 'meets' && ch.del.every(id => existing.meets!.get(String(id))?.by === uid)))
         deny('You do not have permission to delete records.');
       for (const r of ch.up || []) {
         const old = existing[c]!.get(String(r.id));
-        if (c === 'pnotes') continue;
+        if (c === 'pnotes' || c === 'oexp') continue;
         switch (c) {
           case 'leads':
             if (!STAGES.includes(r.stage)) deny('Unknown stage.');

@@ -50,6 +50,8 @@ export async function loadState(me: User) {
   const notifs = await select('notifs', 'to_id = $1', [me.id], 'ORDER BY at DESC LIMIT 300');
   // private notes: always only the signed-in person's own, for owners too
   const pnotes = await select('pnotes', 'user_id = $1', [me.id], 'ORDER BY updated_at DESC');
+  // office expenses: everyone sees everyone's
+  const oexp = await select('oexp', '', [], 'ORDER BY date DESC');
   const attObj: Record<string, unknown> = {};
   for (const a of att) { const { id, ...v } = toClient.att(a); attObj[id] = v; }
 
@@ -61,7 +63,7 @@ export async function loadState(me: User) {
       leads: leads.map(toClient.leads), acts: acts.map(toClient.acts), meets: meets.map(toClient.meets),
       quotes: quotes.map(toClient.quotes), projects: projects.map(toClient.projects), invoices: invoices.map(toClient.invoices),
       expenses: expenses.map(toClient.expenses), tasks: tasks.map(toClient.tasks), notifs: notifs.map(toClient.notifs),
-      leaves: leaves.map(toClient.leaves), att: attObj, pnotes: pnotes.map(toClient.pnotes),
+      leaves: leaves.map(toClient.leaves), att: attObj, pnotes: pnotes.map(toClient.pnotes), oexp: oexp.map(toClient.oexp),
     },
   };
 }
