@@ -11,6 +11,8 @@ export const dynamic = 'force-dynamic';
 /* Replaces all CRM records with the sample data the app generates, for demos. Owners only. */
 export const POST = handle(async req => {
   const me = await requireOwner();
+  // Demo data replaces everything, so it is off on a live CRM. Set ALLOW_DEMO=true only on a demo/test install.
+  if (process.env.ALLOW_DEMO !== 'true') return fail('Demo data is switched off on this CRM.', 403);
   const { state } = await readBody<{ state?: any }>(req, 8_000_000);
   if (!state || state.v !== 2 || !Array.isArray(state.leads)) return fail('Invalid demo data.', 400);
   const users = await activeUsers();

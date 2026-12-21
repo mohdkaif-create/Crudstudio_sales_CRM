@@ -59,7 +59,7 @@ export async function loadState(me: User) {
     me: { ...publicUser(me), mustChange: me.mustChangePassword },
     users: users.map(publicUser),
     state: {
-      v: 2, since: set.since || today(), sample: set.sample === 'true', seq: sq,
+      v: 2, demo: process.env.ALLOW_DEMO === 'true', since: set.since || today(), sample: set.sample === 'true', seq: sq,
       leads: leads.map(toClient.leads), acts: acts.map(toClient.acts), meets: meets.map(toClient.meets),
       quotes: quotes.map(toClient.quotes), projects: projects.map(toClient.projects), invoices: invoices.map(toClient.invoices),
       expenses: expenses.map(toClient.expenses), tasks: tasks.map(toClient.tasks), notifs: notifs.map(toClient.notifs),

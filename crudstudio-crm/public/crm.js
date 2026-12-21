@@ -199,6 +199,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const isOwner=()=>ME&&ME.role==='owner';
 const lead=id=>S.leads.find(l=>l.id===id);
 const vis=l=>l&&(isOwner()||l.owner===ME.id);
+const canDemo=()=>!(S&&S.demo===false);
 const canEdit=l=>!!l&&(isOwner()||l.owner===ME.id);
 const mTeam=m=>m.team&&m.team.length?m.team:[m.owner];
 const inMeet=(m,u=ME.id)=>mTeam(m).includes(u);
@@ -424,7 +425,7 @@ function dashboard(){
  const meetRows=up.map(m=>{const l=lead(m.lead);return `<div class="row click" data-lead="${m.lead}"><div class="when"><b>${pd(m.date).getDate()}</b>${diff(m.date)===0?'Today':MON[pd(m.date).getMonth()]}</div><div class="t"><b>${esc(l.company)}</b><small>${esc(m.time)} · ${esc(m.title)} · ${esc(m.mode)}</small></div>${av(m.owner)}</div>`}).join('')||'<p class="empty">No meetings scheduled.</p>';
  const funnel=`<div class="bars">${counts.map(([s,n,v])=>`<div class="bar ${s==='Won'?'acc':''}"><span>${esc(SL(s))}</span><u><s style="width:${n/mx*100}%"></s></u><em>${n} · ${sh(v)}</em></div>`).join('')}</div>`;
  const fuRows=fu.map(l=>`<div class="row"><div class="t click" data-lead="${l.id}"><b>${esc(l.company)}</b><small class="${diff(l.next)<0?'od':''}">${rel(l.next)}${l.nextTime?' '+t12(l.nextTime):''} · ${esc(SL(l.stage))}${isOwner()?' · '+esc(um(l.owner).n):''}</small>${l.nextNote?`<small class="fun">📝 ${esc(l.nextNote)}</small>`:''}</div>${canEdit(l)?`<button class="btn sm" data-nstep="${l.id}">Done</button>`:av(l.owner)}</div>`).join('')||'<p class="empty">No follow-ups due. You are all caught up.</p>';
- const emptyBox=!S.leads.length?`<div class="card" style="align-items:flex-start"><h2>No data yet</h2><p style="margin:0;color:var(--mut)">Start by adding your first lead. Meetings, quotations, projects and payments build up from there.${isOwner()?' To show the product, load the sample demo data from Team &amp; targets.':''}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="newLead">+ Add first lead</button>${isOwner()?'<button class="btn" data-act="reset">Load demo data</button>':''}</div></div>`:'';
+ const emptyBox=!S.leads.length?`<div class="card" style="align-items:flex-start"><h2>No data yet</h2><p style="margin:0;color:var(--mut)">Start by adding your first lead. Meetings, quotations, projects and payments build up from there.${isOwner()&&canDemo()?' To show the product, load the sample demo data from Team &amp; targets.':''}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="newLead">+ Add first lead</button>${isOwner()&&canDemo()?'<button class="btn" data-act="reset">Load demo data</button>':''}</div></div>`:'';
  const pwBanner=ME.mustChange?`<div class="card" style="flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;border-left:4px solid var(--acc)"><div><b>You are signed in with a temporary password.</b><p style="margin:2px 0 0;color:var(--mut)">Set your own password so only you can open your account.</p></div><button class="btn pri" data-act="chpw">Set password</button></div>`:'';
  const head=`<div class="hd"><div><h1>${greet()}, ${esc(fn(ME))}</h1><p>${WD[T0.getDay()]}, ${T0.getDate()} ${MON[T0.getMonth()]} ${T0.getFullYear()} · ${esc(roleName(ME))}${isOwner()?' · full company view':' · your leads and tasks'}</p></div><div class="acts">${isOwner()?'<button class="btn nav2" data-act="newTask">Assign task</button>':'<a class="btn" href="#tasks">My tasks</a>'}</div></div>`;
  if(!isOwner()){
@@ -479,7 +480,7 @@ function leads(){
  const opt=(id,lbl,list,v)=>`<select id="${id}" aria-label="${lbl}"><option value="">${lbl}</option>${list.map(x=>{const[k,t]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${v===k?'selected':''}>${esc(t)}</option>`}).join('')}</select>`;
  const uniq=k=>[...new Set(base.map(l=>l[k]).filter(Boolean))].sort();
  const busy=F.q||F.owner||F.source||F.service||F.city||F.fu;
- return `<div class="hd"><div><h1>All leads</h1><p>${rows.length} of ${base.length} leads${isOwner()?'':` · ${base.filter(l=>l.owner===ME.id).length} are yours`} · ${sh(rows.reduce((a,l)=>a+l.value,0))} total value${lostV?' · lost deals, kept for follow-up and reasons':''}</p></div><div class="acts"><button class="btn pri" data-act="newLead">+ Add lead</button></div></div>
+ return `<div class="hd"><div><h1>All leads</h1><p>${rows.length} of ${base.length} leads${isOwner()?'':` · ${base.filter(l=>l.owner===ME.id).length} are yours`} · ${sh(rows.reduce((a,l)=>a+l.value,0))} total value${lostV?' · lost deals, kept for follow-up and reasons':''}</p></div><div class="acts">${isOwner()?'<button class="btn" data-act="xlsLeads">⬇ Export to Excel</button>':''}<button class="btn pri" data-act="newLead">+ Add lead</button></div></div>
  <div class="chips">${tabs.map(([k,t])=>`<button class="chip ${F.stage===k?'on':''} ${k==='Lost'?'lostc':''}" data-stage="${k}">${esc(t)}<i>${cnt(k)}</i></button>`).join('')}</div>
  <div class="tools"><input id="lq" type="search" placeholder="Search anything: name, phone, quote no." title="Searches company, contact, phone, email, city, service, owner, quote number and lost reason" value="${esc(F.q)}" aria-label="Search leads">
  ${opt('lo','All owners',USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),F.owner)}
@@ -669,7 +670,7 @@ function team(){
  const rows=EMP.map(t=>{const ls=S.leads.filter(l=>l.owner===t.id),won=ls.filter(l=>l.stage==='Won'),lost=ls.filter(l=>l.stage==='Lost');return{t,ls,won,a:achieved(t.id),meet:S.meets.filter(m=>m.owner===t.id&&monthKey(m.date)===thisMonth).length,tk:S.tasks.filter(x=>x.assignee===t.id&&taskOpen(x)).length,conv:won.length+lost.length?Math.round(won.length/(won.length+lost.length)*100):0,pipe:ls.filter(l=>OPEN.includes(l.stage)).reduce((a,l)=>a+l.value,0)}}).sort((a,b)=>b.a/(b.t.t||1)-a.a/(a.t.t||1));
  const tt=EMP.reduce((a,t)=>a+t.t,0)||1,ta=rows.reduce((a,r)=>a+r.a,0);
  return `<div class="hd"><div><h1>Team &amp; targets</h1><p>The sales team is at ${Math.round(ta/tt*100)}% of this month's ${sh(tt)} target. Targets count payments collected on each person's projects.</p></div><div class="acts"><button class="btn nav2" data-act="newTask">Assign task</button></div></div>
- <div class="card"><h2>Data</h2><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between"><p style="margin:0;color:var(--mut);max-width:60ch">${S.sample?'The CRM is showing sample demo data. Clear it to start entering real leads, or load the demo again any time.':'The CRM holds your own entries. You can load the sample demo data to show the product, which replaces what is here.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="reset">Load demo data</button><button class="btn" data-act="wipe" style="color:var(--bad);border-color:var(--bad)">Clear all data</button></div></div></div>
+ <div class="card"><h2>Data</h2><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between"><p style="margin:0;color:var(--mut);max-width:60ch">${S.sample?'The CRM is showing sample demo data. Clear it to start entering real leads, or load the demo again any time.':'The CRM holds your own entries. You can load the sample demo data to show the product, which replaces what is here.'}</p><div style="display:flex;gap:8px;flex-wrap:wrap">${canDemo()?'<button class="btn" data-act="reset">Load demo data</button>':'<span class="note-s">Data cannot be cleared from the CRM — it is kept safe in the database. Use Leads → Export to Excel for a backup.</span>'}</div></div></div>
  <div class="card"><h2>Owners</h2><div class="list">${OWN.map(u=>`<div class="row">${av(u.id)}<div class="t"><b>${esc(u.n)}</b><small>${esc(u.title)} · ${esc(u.email)} · full access, assigns tasks</small></div>${pill('Owner','acc')}${u.id!==ME.id?`<button class="btn sm ghost" data-resetpw="${u.id}">Reset password</button>`:''}</div>`).join('')}</div></div>
  <div class="team">${rows.map((r,k)=>`<div class="card"><div style="display:flex;gap:12px;align-items:center">${av(r.t.id)}<div style="flex:1"><h2>${esc(r.t.n)}</h2><small style="color:var(--mut)">${esc(r.t.title)}</small></div>${k===0?pill('Top this month','ok'):pill('Employee','nv')}</div>
  <div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span><b>${sh(r.a)}</b> of ${sh(r.t.t)}</span><span>${r.t.t?Math.round(r.a/r.t.t*100)+'%':'no target'}</span></div><div class="prog"><s style="width:${r.t.t?Math.min(100,r.a/r.t.t*100):0}%;background:var(--acc)"></s></div></div>
@@ -835,6 +836,58 @@ function oxForm(x0){
   if(v.date.slice(0,7)!==omonth)omonth=v.date.slice(0,7);
   toast(x0?'Expense updated':`${inr(amt)} added to office expenses`);
  });
+}
+
+
+/* ---------- Excel export (.xlsx built in the browser, no library) ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function zipStore(files){
+ const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+ const u16=v=>[v&255,(v>>8)&255],u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255];
+ files.forEach(([name,txt])=>{const nm=enc.encode(name),d=enc.encode(txt),c=crc32(d);
+  const h=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(c),...u32(d.length),...u32(d.length),...u16(nm.length),...u16(0)]);
+  parts.push(h,nm,d);
+  cen.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(c),...u32(d.length),...u32(d.length),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nm);
+  off+=h.length+nm.length+d.length});
+ const cs=cen.reduce((a,x)=>a+x.length,0);
+ const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cs),...u32(off),...u16(0)]);
+ const all=[...parts,...cen,end],out=new Uint8Array(all.reduce((a,x)=>a+x.length,0));let p=0;all.forEach(x=>{out.set(x,p);p+=x.length});return out;
+}
+/* sheets: [{name, cols:[{h,w,num}], rows:[[...]]}] */
+function xlsx(sheets){
+ const x=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+ const col=n=>{let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+ const sheetXml=sh=>{const last=col(sh.cols.length-1)+(sh.rows.length+1);
+  const cell=(v,c,r,st)=>{const ref=col(c)+r;if(typeof v==='number'&&isFinite(v))return `<c r="${ref}" s="${st||2}"><v>${v}</v></c>`;return `<c r="${ref}" t="inlineStr"${st?` s="${st}"`:''}><is><t xml:space="preserve">${x(v)}</t></is></c>`};
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${sh.cols.map((c,i)=>`<col min="${i+1}" max="${i+1}" width="${c.w||16}" customWidth="1"/>`).join('')}</cols><sheetData><row r="1">${sh.cols.map((c,i)=>cell(c.h,i,1,1)).join('')}</row>${sh.rows.map((r,ri)=>`<row r="${ri+2}">${r.map((v,ci)=>v===''||v==null?'':cell(v,ci,ri+2,sh.cols[ci].num?2:0)).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:${last}"/></worksheet>`};
+ const files=[
+  ['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+  ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+  ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh,i)=>`<sheet name="${x(sh.name).slice(0,31)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+  ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+  ['xl/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##,##0"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F1F3D"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf fontId="0" fillId="0" borderId="0"/><xf fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+  ...sheets.map((sh,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheetXml(sh)])];
+ return zipStore(files);
+}
+async function saveFile(fname,bytes,mime){
+ const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
+ if(dl){try{await dl.save({filename:fname,data:bytes});return true}catch(e){toast(e&&e.code==='declined'?'Download cancelled':'Could not save the file here');return false}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:mime}));a.download=fname;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);return true;
+}
+async function exportLeads(){
+ const ls=S.leads.slice().sort((a,b)=>(b.created||'').localeCompare(a.created||'')||b.id.localeCompare(a.id));
+ const lastAct=id=>{const a=S.acts.filter(x=>x.lead===id).sort((p,q)=>q.date.localeCompare(p.date))[0];return a?`${a.date}: ${a.text}`:''};
+ const q=id=>S.quotes.filter(x=>x.lead===id).map(x=>`${x.id} (${x.status}, ${x.amount})`).join('; ');
+ const leads={name:'Leads',cols:[{h:'Lead ID',w:10},{h:'Company',w:30},{h:'Contact',w:22},{h:'Designation',w:16},{h:'Phone',w:17},{h:'Email',w:28},{h:'City',w:14},{h:'Source',w:14},{h:'Service',w:22},{h:'Value (₹)',w:13,num:1},{h:'Stage',w:20},{h:'Lead owner',w:20},{h:'Created on',w:12},{h:'Next follow-up',w:14},{h:'Follow-up time',w:12},{h:'Follow-up about',w:30},{h:'Lost reason',w:24},{h:'Remarks',w:36},{h:'Quotations',w:30},{h:'Last activity',w:50}],
+  rows:ls.map(l=>[l.id,l.company,l.contact,l.role,l.phone,l.email,l.city,l.source,l.service,Number(l.value)||0,SL(l.stage),um(l.owner).n,l.created,l.next,l.nextTime?t12(l.nextTime):'',l.nextNote||'',l.stage==='Lost'?l.lost:'',l.remark||'',q(l.id),lastAct(l.id)])};
+ const meets={name:'Meetings',cols:[{h:'Meeting ID',w:11},{h:'Lead',w:30},{h:'Agenda',w:28},{h:'Date',w:12},{h:'Time',w:10},{h:'Where',w:18},{h:'Meeting by',w:28},{h:'Scheduled by',w:20},{h:'Status',w:11},{h:'Outcome',w:36},{h:'Remarks',w:30}],
+  rows:S.meets.slice().sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)).map(m=>[m.id,(lead(m.lead)||{}).company||m.lead,m.title,m.date,t12(m.time),m.mode,mTeam(m).map(u=>um(u).n).join(', '),m.by?um(m.by).n:'',m.status,m.outcome||'',m.remark||''])};
+ const acts={name:'Activity',cols:[{h:'Date',w:12},{h:'Lead',w:30},{h:'Type',w:10},{h:'By',w:20},{h:'Details',w:80}],
+  rows:S.acts.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(a=>[a.date,(lead(a.lead)||{}).company||a.lead,a.type,um(a.by).n,a.text])};
+ const bytes=xlsx([leads,meets,acts]);
+ const ok=await saveFile(`CrudStudio-leads-backup-${TODAY}.xlsx`,bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+ if(ok)toast(`${ls.length} leads exported to Excel`);
 }
 
 /* ---------- administration ---------- */
@@ -1040,7 +1093,7 @@ function bellMenu(){
 function meMenu(){
  const m=$('#menu');m.innerHTML=`<div style="padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center">${av(ME.id)}<div><b>${esc(ME.n)}</b><small style="display:block;color:var(--mut)">${esc(ME.email)} · ${esc(roleName(ME))}</small></div></div>
  <button class="mi" data-act="chpw">${ic('swap',18)} Change password</button>
- ${isOwner()?`<button class="mi" data-act="wipe" style="border-top:1px solid var(--line)">${ic('out',18)} Clear all data</button><button class="mi" data-act="reset">${ic('swap',18)} Load demo data</button>`:''}
+ ${isOwner()&&canDemo()?`<button class="mi" data-act="reset" style="border-top:1px solid var(--line)">${ic('swap',18)} Load demo data</button>`:''}
  <button class="mi" data-act="logout" style="border-top:1px solid var(--line);color:var(--bad)">${ic('out',18)} Sign out</button>`;
  m.hidden=false;
 }
@@ -1101,7 +1154,7 @@ document.addEventListener('click',e=>{
  if(d.act==='readAll'){S.notifs.filter(n=>n.to===ME.id).forEach(n=>n.read=true);save();$('#menu').hidden=true;render();return}
  if(d.act==='logout'){$('#menu').hidden=true;closeDrawer();closeQuote();SQ=[];api('/api/auth/logout',{}).catch(()=>{});S=null;BASE=null;showLogin();return}
  if(d.act==='reset'){$('#menu').hidden=true;modal('Load demo data?',[],'Load demo data',()=>{const b=$('#mform button[type=submit]');b.disabled=true;b.textContent='Loading…';api('/api/admin/demo',{state:seed()}).then(r=>{closeModal(true);closeDrawer();shown.clear();applyServer(r,true);toast('Demo data loaded')}).catch(x=>{b.disabled=false;b.textContent='Load demo data';if(!x.quiet)toast(x.message)});return false},{html:'<p style="margin:0;color:var(--mut)">This replaces everything in the CRM with the sample leads, meetings, projects and tasks. Anything you entered yourself will be removed.</p>'});return}
- if(d.act==='wipe'){$('#menu').hidden=true;modal('Clear all data?',[{k:'ok',l:'Type DELETE to confirm',v:'',w:1}],'Clear all data',v=>{if(v.ok!=='DELETE'){toast('Type DELETE in capitals to confirm');$('#m_ok').focus();return false}api('/api/admin/wipe',{confirm:'DELETE'}).then(r=>{closeModal(true);closeDrawer();shown.clear();F=F0();applyServer(r,true);toast('All data cleared. The CRM is empty and ready for real entries.')}).catch(x=>{if(!x.quiet)toast(x.message)});return false},{html:'<p style="margin:0;color:var(--mut)">This removes every lead, meeting, quotation, project, invoice, task and notification. User accounts and targets stay. This cannot be undone.</p>'});return}
+
  if(d.act==='checkin'){if(attOf(ME.id,TODAY))return;const t0=nowHM();modal('Check in now?',[],'Yes, check in',()=>{if(attOf(ME.id,TODAY))return;const t=nowHM();S.att[attKey(ME.id,TODAY)]={in:t,out:'',st:t>LATE?'Late':'Present'};toast(`Checked in at ${t12(t)}${t>LATE?' · marked late':''}`)},{html:`<p style="margin:0;font-size:15px">Are you sure you want to check in at <b>${t12(t0)}</b> today?</p>${t0>LATE?`<p class="od" style="margin:8px 0 0">It is after ${t12(LATE)}, so this check-in will be marked <b>late</b>.</p>`:''}<p class="note-s" style="margin:8px 0 0">Check-in time cannot be changed later by you.</p>`,cancel:'Cancel'});return}
  if(d.act==='checkout'){const a0=attOf(ME.id,TODAY);if(!a0||a0.out)return;const t0=nowHM(),h0=Math.max(0,(hm2m(t0)-hm2m(a0.in))/60);modal('Check out now?',[],'Yes, check out',()=>{const a=attOf(ME.id,TODAY);if(!a||a.out)return;a.out=nowHM();if(hrs(a)<HALF&&a.st!=='Leave')a.st='Half day';toast(`Checked out at ${t12(a.out)} · ${hrs(a).toFixed(1)} hours`)},{html:`<p style="margin:0;font-size:15px">Are you sure you want to check out at <b>${t12(t0)}</b>? You checked in at ${t12(a0.in)} — <b>${h0.toFixed(1)} hours</b> today.</p>${h0<HALF?`<p class="od" style="margin:8px 0 0">That is under ${HALF} hours, so today will count as a <b>half day</b>.</p>`:t0<OFFICE_OUT?`<p class="note-s" style="margin:8px 0 0">Office closes at ${t12(OFFICE_OUT)}.</p>`:''}<p class="note-s" style="margin:8px 0 0">You cannot check in again today after checking out.</p>`,cancel:'Cancel'});return}
  if(d.act==='leaveReq'){leaveForm();return}
@@ -1147,6 +1200,7 @@ document.addEventListener('click',e=>{
  if(d.act==='newLead'){leadForm();return}
  if(d.act==='newNote'){noteForm();return}
  if(d.act==='newOx'){oxForm();return}
+ if(d.act==='xlsLeads'){if(isOwner())exportLeads();return}
  if(d.act==='clrF'){const st=F.stage,so=F.sort;F=F0();F.stage=st;F.sort=so;const g=$('#gq');if(g)g.value='';render();return}
  if(d.act==='togLost'){showLost=!showLost;render();return}
  if(d.act==='editLead'){leadForm(lead(openLead));return}

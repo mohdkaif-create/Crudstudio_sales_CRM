@@ -105,8 +105,10 @@ Forgot password: an owner opens **Team & targets → Reset password**; the old p
 
 ## 4. Data
 
-- **Load demo data** (owners, Team & targets) fills the CRM with sample leads, projects, attendance and expenses
-  for presentations. **Clear all data** empties it again (type `DELETE`). Logins are never touched.
+- There is no "clear all data" option — records stay in the database. Owners can download a backup of all leads,
+  meetings and activity from **Leads → Export to Excel**.
+- **Load demo data** is off on a live CRM (it replaces everything). Only on a separate demo install, set
+  `ALLOW_DEMO=true` to show the button.
 - Backups: use your database provider's backups, or `pg_dump "$DATABASE_URL" > backup.sql`.
 - Schema: `db/migrations/001_init.sql`. New migrations go in the same folder (`002_….sql`) and run with `npm run db:migrate`.
 
