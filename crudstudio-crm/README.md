@@ -105,7 +105,7 @@ Forgot password: an owner opens **Team & targets → Reset password**; the old p
 
 ## 4. Data
 
-- There is no "clear all data" option — records stay in the database. Owners can download a backup of all leads,
+- There is no "clear all data" option — records stay in the database. Everyone can download a backup of the leads,
   meetings and activity from **Leads → Export to Excel**.
 - **Load demo data** is off on a live CRM (it replaces everything). Only on a separate demo install, set
   `ALLOW_DEMO=true` to show the button.

@@ -480,7 +480,7 @@ function leads(){
  const opt=(id,lbl,list,v)=>`<select id="${id}" aria-label="${lbl}"><option value="">${lbl}</option>${list.map(x=>{const[k,t]=Array.isArray(x)?x:[x,x];return `<option value="${esc(k)}" ${v===k?'selected':''}>${esc(t)}</option>`}).join('')}</select>`;
  const uniq=k=>[...new Set(base.map(l=>l[k]).filter(Boolean))].sort();
  const busy=F.q||F.owner||F.source||F.service||F.city||F.fu;
- return `<div class="hd"><div><h1>All leads</h1><p>${rows.length} of ${base.length} leads${isOwner()?'':` · ${base.filter(l=>l.owner===ME.id).length} are yours`} · ${sh(rows.reduce((a,l)=>a+l.value,0))} total value${lostV?' · lost deals, kept for follow-up and reasons':''}</p></div><div class="acts">${isOwner()?'<button class="btn" data-act="xlsLeads">⬇ Export to Excel</button>':''}<button class="btn pri" data-act="newLead">+ Add lead</button></div></div>
+ return `<div class="hd"><div><h1>All leads</h1><p>${rows.length} of ${base.length} leads${isOwner()?'':` · ${base.filter(l=>l.owner===ME.id).length} are yours`} · ${sh(rows.reduce((a,l)=>a+l.value,0))} total value${lostV?' · lost deals, kept for follow-up and reasons':''}</p></div><div class="acts"><button class="btn" data-act="xlsLeads">⬇ Export to Excel</button><button class="btn pri" data-act="newLead">+ Add lead</button></div></div>
  <div class="chips">${tabs.map(([k,t])=>`<button class="chip ${F.stage===k?'on':''} ${k==='Lost'?'lostc':''}" data-stage="${k}">${esc(t)}<i>${cnt(k)}</i></button>`).join('')}</div>
  <div class="tools"><input id="lq" type="search" placeholder="Search anything: name, phone, quote no." title="Searches company, contact, phone, email, city, service, owner, quote number and lost reason" value="${esc(F.q)}" aria-label="Search leads">
  ${opt('lo','All owners',USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),F.owner)}
@@ -1200,7 +1200,7 @@ document.addEventListener('click',e=>{
  if(d.act==='newLead'){leadForm();return}
  if(d.act==='newNote'){noteForm();return}
  if(d.act==='newOx'){oxForm();return}
- if(d.act==='xlsLeads'){if(isOwner())exportLeads();return}
+ if(d.act==='xlsLeads'){exportLeads();return}
  if(d.act==='clrF'){const st=F.stage,so=F.sort;F=F0();F.stage=st;F.sort=so;const g=$('#gq');if(g)g.value='';render();return}
  if(d.act==='togLost'){showLost=!showLost;render();return}
  if(d.act==='editLead'){leadForm(lead(openLead));return}
