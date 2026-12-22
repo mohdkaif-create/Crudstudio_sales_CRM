@@ -783,13 +783,16 @@ function noteForm(n0){
 let fuwho='me';
 /* a scheduled meeting is also the lead's next follow-up */
 const MTAG='📅 Meeting: ';
-const isMeetFu=(l,m)=>l&&l.nextNote&&l.nextNote.startsWith(MTAG)&&l.next===m.date&&(l.nextTime||'')===(m.time||'');
-function meetToFu(m,old){
+const FU_BEFORE=2; /* follow-up call this many hours before a meeting */
+const fuBefore=t=>{const [a,b]=(t||'12:00').split(':').map(Number),m=Math.max(0,a*60+b-FU_BEFORE*60);return pad(Math.floor(m/60))+':'+pad(m%60)};
+const isMeetFu=(l,m)=>l&&l.nextNote&&l.nextNote.startsWith(MTAG)&&l.next===m.date&&(l.nextTime||'')===fuBefore(m.time);
+/* scheduling a meeting replaces the lead's follow-up with one on the meeting day, 2 hours before the meeting */
+function meetToFu(m){
  const l=lead(m.lead);if(!l||!canEdit(l)||!OPEN.includes(l.stage)||m.status!=='Scheduled')return;
- const mine=old?isMeetFu(l,old):false,cur=(l.next||'')+' '+(l.nextTime||'99'),mk=m.date+' '+(m.time||'99');
- if(mine||!l.next||diff(l.next)<0||mk<=cur||(l.nextNote||'').startsWith(MTAG)){l.next=m.date;l.nextTime=m.time||'';l.nextNote=MTAG+m.title+(m.mode?' ('+m.mode+')':'')}
+ const nx=S.meets.filter(x=>x.lead===l.id&&x.status==='Scheduled'&&x.date>=TODAY).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0]||m;
+ l.next=nx.date;l.nextTime=fuBefore(nx.time);l.nextNote=`${MTAG}${t12(nx.time)} — ${nx.title}${nx.mode?' ('+nx.mode+')':''}. Call to confirm.`;
 }
-function meetFuClear(m){const l=lead(m.lead);if(l&&canEdit(l)&&isMeetFu(l,m)){const nx=S.meets.filter(x=>x.lead===l.id&&x.id!==m.id&&x.status==='Scheduled'&&x.date>=TODAY).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];if(nx){l.next='';meetToFu(nx)}else{l.next='';l.nextTime='';l.nextNote=''}}}
+function meetFuClear(m){const l=lead(m.lead);if(l&&canEdit(l)&&isMeetFu(l,m)){const nx=S.meets.filter(x=>x.lead===l.id&&x.id!==m.id&&x.status==='Scheduled'&&x.date>=TODAY).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];if(nx)meetToFu(nx);else{l.next='';l.nextTime='';l.nextNote=''}}}
 /* meetings I attend on leads that are not mine also show up in my follow-ups */
 const fuMeets=()=>{const who=isOwner()?(fuwho==='me'?ME.id:fuwho):ME.id;return S.meets.filter(m=>{const l=lead(m.lead);if(m.status!=='Scheduled'||!l||!OPEN.includes(l.stage))return false;if(isMeetFu(l,m)&&(who==='all'||l.owner===who))return false;return who==='all'||inMeet(m,who)||l.owner===who})};
 function fuMeetRow(m){const l=lead(m.lead),d=diff(m.date);return `<div class="furow"><div class="t click" data-lead="${l.id}"><b>${esc(l.company)} <span class="pill nv" style="font-size:11px">📅 Meeting</span></b><small>${esc(l.contact)}${l.phone?' · '+esc(l.phone):''} · lead owner ${esc(um(l.owner).n)}</small><small class="fun">${esc(m.title)} · ${esc(m.mode)} · with ${esc(mTeam(m).map(u=>um(u).n).join(', '))}</small></div><div class="fud ${d<0?'od':''}"><b>${fd(m.date)} <span class="fut">${t12(m.time)}</span></b><small>${rel(m.date)}</small></div><div class="fua">${l.phone?`<a class="btn sm ghost" href="tel:${esc(l.phone.replace(/\s/g,''))}">Call</a>`:''}${canMeet(m)?`<button class="btn sm ghost" data-mres="${m.id}">Reschedule</button><button class="btn sm pri" data-done="${m.id}">Mark done</button>`:''}</div></div>`}
