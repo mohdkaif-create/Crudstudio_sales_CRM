@@ -488,8 +488,8 @@ function leads(){
  ${lostV?'':opt('lfu','Any follow-up',[['over','Overdue'],['today','Due today'],['week','Next 7 days'],['none','No follow-up set']],F.fu)}
  <select id="lsort" aria-label="Sort"><option value="next" ${F.sort==='next'?'selected':''}>Sort: follow-up date</option><option value="value" ${F.sort==='value'?'selected':''}>Sort: highest value</option><option value="new" ${F.sort==='new'?'selected':''}>Sort: newest first</option><option value="az" ${F.sort==='az'?'selected':''}>Sort: company A–Z</option></select>
  ${busy?'<button class="btn ghost sm" data-act="clrF">Clear filters</button>':''}</div>
- <div class="tbl scroll"><table class="stack"><thead><tr><th>Company</th><th>Service</th><th class="num">Value</th><th>Stage</th><th>Owner</th><th>${lostV?'Reason lost':'Next follow-up'}</th><th>Source</th></tr></thead><tbody>
- ${rows.map(l=>`<tr data-lead="${l.id}"><td><b>${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(l.city)}${l.phone?' · '+esc(l.phone):''}</small></td><td>${esc(l.service)}</td><td class="num">${inr(l.value)}</td><td>${SP(l.stage)}</td><td>${whoTag(l.owner)}</td>${lostV?`<td>${esc(l.lost||'—')}</td>`:`<td class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?`${fd(l.next)}${l.nextTime?' · '+t12(l.nextTime):''} <small>${rel(l.next)}</small>`:'—'}</td>`}<td>${esc(l.source)}</td></tr>`).join('')||`<tr><td colspan="7" class="empty">${busy?'No leads match these filters.':lostV?'No lost leads.':'No leads here yet.'}</td></tr>`}
+ <div class="tbl scroll"><table class="stack"><thead><tr><th>Company</th><th>Service</th><th class="num">Value</th><th>Stage</th><th>Owner</th><th>${lostV?'Reason lost':'Next follow-up'}</th><th>Source</th>${isOwner()?'<th></th>':''}</tr></thead><tbody>
+ ${rows.map(l=>`<tr data-lead="${l.id}"><td><b>${esc(l.company)}</b><small>${esc(l.contact)} · ${esc(l.city)}${l.phone?' · '+esc(l.phone):''}</small></td><td>${esc(l.service)}</td><td class="num">${inr(l.value)}</td><td>${SP(l.stage)}</td><td>${whoTag(l.owner)}</td>${lostV?`<td>${esc(l.lost||'—')}</td>`:`<td class="${l.next&&diff(l.next)<0&&OPEN.includes(l.stage)?'od':''}">${OPEN.includes(l.stage)&&l.next?`${fd(l.next)}${l.nextTime?' · '+t12(l.nextTime):''} <small>${rel(l.next)}</small>`:'—'}</td>`}<td>${esc(l.source)}</td>${isOwner()?`<td><button class="btn sm ghost danger" data-ldel="${l.id}" aria-label="Delete ${esc(l.company)}">Delete</button></td>`:''}</tr>`).join('')||`<tr><td colspan="8" class="empty">${busy?'No leads match these filters.':lostV?'No lost leads.':'No leads here yet.'}</td></tr>`}
  </tbody></table></div>${S.sample?'<p class="note-s">Sample data for the demo version.</p>':''}`;
 }
 
@@ -781,19 +781,35 @@ function noteForm(n0){
 
 /* ---------- follow-ups ---------- */
 let fuwho='me';
+/* a scheduled meeting is also the lead's next follow-up */
+const MTAG='📅 Meeting: ';
+const isMeetFu=(l,m)=>l&&l.nextNote&&l.nextNote.startsWith(MTAG)&&l.next===m.date&&(l.nextTime||'')===(m.time||'');
+function meetToFu(m,old){
+ const l=lead(m.lead);if(!l||!canEdit(l)||!OPEN.includes(l.stage)||m.status!=='Scheduled')return;
+ const mine=old?isMeetFu(l,old):false,cur=(l.next||'')+' '+(l.nextTime||'99'),mk=m.date+' '+(m.time||'99');
+ if(mine||!l.next||diff(l.next)<0||mk<=cur||(l.nextNote||'').startsWith(MTAG)){l.next=m.date;l.nextTime=m.time||'';l.nextNote=MTAG+m.title+(m.mode?' ('+m.mode+')':'')}
+}
+function meetFuClear(m){const l=lead(m.lead);if(l&&canEdit(l)&&isMeetFu(l,m)){const nx=S.meets.filter(x=>x.lead===l.id&&x.id!==m.id&&x.status==='Scheduled'&&x.date>=TODAY).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];if(nx){l.next='';meetToFu(nx)}else{l.next='';l.nextTime='';l.nextNote=''}}}
+/* meetings I attend on leads that are not mine also show up in my follow-ups */
+const fuMeets=()=>{const who=isOwner()?(fuwho==='me'?ME.id:fuwho):ME.id;return S.meets.filter(m=>{const l=lead(m.lead);if(m.status!=='Scheduled'||!l||!OPEN.includes(l.stage))return false;if(isMeetFu(l,m)&&(who==='all'||l.owner===who))return false;return who==='all'||inMeet(m,who)||l.owner===who})};
+function fuMeetRow(m){const l=lead(m.lead),d=diff(m.date);return `<div class="furow"><div class="t click" data-lead="${l.id}"><b>${esc(l.company)} <span class="pill nv" style="font-size:11px">📅 Meeting</span></b><small>${esc(l.contact)}${l.phone?' · '+esc(l.phone):''} · lead owner ${esc(um(l.owner).n)}</small><small class="fun">${esc(m.title)} · ${esc(m.mode)} · with ${esc(mTeam(m).map(u=>um(u).n).join(', '))}</small></div><div class="fud ${d<0?'od':''}"><b>${fd(m.date)} <span class="fut">${t12(m.time)}</span></b><small>${rel(m.date)}</small></div><div class="fua">${l.phone?`<a class="btn sm ghost" href="tel:${esc(l.phone.replace(/\s/g,''))}">Call</a>`:''}${canMeet(m)?`<button class="btn sm ghost" data-mres="${m.id}">Reschedule</button><button class="btn sm pri" data-done="${m.id}">Mark done</button>`:''}</div></div>`}
 const fuList=()=>S.leads.filter(l=>OPEN.includes(l.stage)&&(isOwner()?(fuwho==='all'||(fuwho==='me'?l.owner===ME.id:l.owner===fuwho)):l.owner===ME.id));
 const FUG=[['over','Overdue','bad'],['today','Today','acc'],['tom','Tomorrow',''],['week','This week',''],['later','Later',''],['none','No follow-up date','mut']];
 const fuGroup=l=>{if(!l.next)return'none';const d=diff(l.next);return d<0?'over':d===0?'today':d===1?'tom':d<=7?'week':'later'};
 function fuRow(l){const d=l.next?diff(l.next):null;return `<div class="furow"><div class="t click" data-lead="${l.id}"><b>${esc(l.company)}</b><small>${esc(l.contact)}${l.phone?' · '+esc(l.phone):''} · ${esc(SL(l.stage))}${isOwner()?' · '+esc(um(l.owner).n):''}</small>${l.nextNote?`<small class="fun">📝 ${esc(l.nextNote)}</small>`:''}</div><div class="fud ${d!==null&&d<0?'od':''}">${l.next?`<b>${fd(l.next)}${l.nextTime?` <span class="fut">${t12(l.nextTime)}</span>`:''}</b><small>${rel(l.next)}</small>`:'<small>not set</small>'}</div><div class="fua">${l.phone?`<a class="btn sm ghost" href="tel:${esc(l.phone.replace(/\s/g,''))}">Call</a>`:''}<button class="btn sm ghost" data-fudate="${l.id}">Change date</button><button class="btn sm pri" data-nstep="${l.id}">Done · next step</button></div></div>`}
 function followups(){
  const all=fuList(),g=Object.fromEntries(FUG.map(([k])=>[k,[]]));
- all.forEach(l=>g[fuGroup(l)].push(l));Object.values(g).forEach(a=>a.sort((x,y)=>fuKey(x).localeCompare(fuKey(y))||y.value-x.value));
+ all.forEach(l=>g[fuGroup(l)].push({k:fuKey(l),v:l.value,h:fuRow(l)}));
+ fuMeets().forEach(m=>g[fuGroup({next:m.date})].push({k:m.date+' '+m.time,v:0,h:fuMeetRow(m)}));
+ Object.values(g).forEach(a=>a.sort((x,y)=>x.k.localeCompare(y.k)||y.v-x.v));
  const due=g.over.length+g.today.length;
- return `<div class="hd"><div><h1>Follow-ups</h1><p>${due?`<b style="color:var(--bad)">${due} due now</b> · `:''}${all.filter(l=>l.next).length} scheduled · after every call choose the next step: move the lead ahead (even skip a stage) or set the next follow-up</p></div>${isOwner()?`<div class="acts"><select id="fuwho" aria-label="Whose follow-ups"><option value="me" ${fuwho==='me'?'selected':''}>My follow-ups</option><option value="all" ${fuwho==='all'?'selected':''}>Everyone</option>${USERS.filter(u=>u.id!==ME.id).map(u=>`<option value="${u.id}" ${fuwho===u.id?'selected':''}>${esc(u.n)}</option>`).join('')}</select></div>`:''}</div>
+ return `<div class="hd"><div><h1>Follow-ups</h1><p>${due?`<b style="color:var(--bad)">${due} due now</b> · `:''}${all.filter(l=>l.next).length+fuMeets().length} scheduled · meetings you schedule show up here automatically · after every call choose the next step: move the lead ahead (even skip a stage) or set the next follow-up</p></div>${isOwner()?`<div class="acts"><select id="fuwho" aria-label="Whose follow-ups"><option value="me" ${fuwho==='me'?'selected':''}>My follow-ups</option><option value="all" ${fuwho==='all'?'selected':''}>Everyone</option>${USERS.filter(u=>u.id!==ME.id).map(u=>`<option value="${u.id}" ${fuwho===u.id?'selected':''}>${esc(u.n)}</option>`).join('')}</select></div>`:''}</div>
  <section class="kpis"><div class="kpi hi"><span>Overdue</span><b style="color:var(--bad)">${g.over.length}</b><small>missed dates</small></div><div class="kpi"><span>Today</span><b>${g.today.length}</b><small>call today</small></div><div class="kpi"><span>Next 7 days</span><b>${g.tom.length+g.week.length}</b><small>coming up</small></div><div class="kpi"><span>No date set</span><b>${g.none.length}</b><small>open leads without a follow-up</small></div></section>
- ${FUG.map(([k,t,c])=>g[k].length?`<div class="card fug"><h2><span class="${c}">${t}</span> <small>${g[k].length}</small></h2><div class="list">${g[k].map(fuRow).join('')}</div></div>`:'').join('')||'<div class="card"><p class="empty">No open leads to follow up. Add a lead to get started.</p></div>'}`;
+ ${FUG.map(([k,t,c])=>g[k].length?`<div class="card fug"><h2><span class="${c}">${t}</span> <small>${g[k].length}</small></h2><div class="list">${g[k].map(x=>x.h).join('')}</div></div>`:'').join('')||'<div class="card"><p class="empty">No open leads to follow up. Add a lead to get started.</p></div>'}`;
 }
 /* after every step: decide where the lead goes next — any stage, or stay and set a follow-up */
+function wireStage(){const st=$('#m_stage');if(!st)return;const box=k=>{const el=$('#m_'+k);return el?(el.closest('label')||el.parentElement):null};
+ const f=()=>{const closed=st.value==='Lost'||st.value==='Won';['next','nextTime','nextNote'].forEach(k=>{const b=box(k);if(b)b.hidden=closed});const lo=box('lost');if(lo)lo.hidden=st.value!=='Lost'};st.addEventListener('change',f);f()}
 function nextStep(id,pre){
  const l=lead(id);if(!l||!canEdit(l))return;
  const cur=l.stage,opts=STAGES.map(st=>[st,(st===cur?'Stay at ':'')+SL(st)+(STAGES.indexOf(st)>STAGES.indexOf(cur)+1&&st!=='Lost'&&st!=='Won'?' (skip ahead)':'')]);
@@ -803,7 +819,8 @@ function nextStep(id,pre){
   if(OPEN.includes(l.stage)){l.next=v.next;l.nextTime=v.nextTime||'';l.nextNote=v.nextNote;if(v.next)log(l.id,'flag',`Follow-up set for ${fd(v.next)}${v.nextTime?', '+t12(v.nextTime):''}${v.nextNote?' — '+v.nextNote:''}`)}else{l.next='';l.nextNote=''}
   toast(v.stage!==cur?`${l.company} → ${SL(l.stage)}`:`Follow-up set for ${fd(v.next)}${v.nextTime?', '+t12(v.nextTime):''}`);
   if(openLead)setTimeout(()=>drawer(openLead),60);
- },{after:'<p class="note-s" style="margin:4px 0 0">Pick any stage — e.g. from 20% straight to 60% if the proposal goes out without a meeting. Leave the stage as it is to just schedule the next follow-up.</p>'});
+ },{after:'<p class="note-s" style="margin:4px 0 0">Pick any stage — e.g. from 20% straight to 60% if the proposal goes out without a meeting. Leave the stage as it is to just schedule the next follow-up. Lost or Won leads need no follow-up.</p>'});
+ wireStage();
 }
 
 
@@ -890,6 +907,17 @@ async function exportLeads(){
  if(ok)toast(`${ls.length} leads exported to Excel`);
 }
 
+function delLead(id){if(!isOwner())return;const l=lead(id);if(!l)return;const p=prjOf(l.id),inv=p?S.invoices.filter(i=>i.project===p.id):[];
+  if(inv.length){modal('This lead cannot be deleted',[],'OK',()=>{},{html:`<p style="margin:0"><b>${esc(l.company)}</b> is a converted deal with ${inv.length} invoice${inv.length>1?'s':''} (${inr(inv.reduce((a,i)=>a+i.paid,0))} received). Deleting it would remove money records, so it is kept. Mark it Lost instead if the deal is off.</p>`});return}
+  const n={m:S.meets.filter(x=>x.lead===l.id).length,q:S.quotes.filter(x=>x.lead===l.id).length,t:S.tasks.filter(x=>x.lead===l.id).length,a:S.acts.filter(x=>x.lead===l.id).length};
+  modal('Delete this lead?',[{k:'ok',l:`Type the company name to confirm: ${l.company}`,v:'',w:1}],'Delete lead',v=>{
+   if(v.ok.trim().toLowerCase()!==l.company.trim().toLowerCase()){toast('Type the company name exactly to confirm');$('#m_ok').focus();return false}
+   const pid=p?p.id:null;
+   S.leads=S.leads.filter(x=>x.id!==l.id);S.meets=S.meets.filter(x=>x.lead!==l.id);S.quotes=S.quotes.filter(x=>x.lead!==l.id);S.tasks=S.tasks.filter(x=>x.lead!==l.id);S.acts=S.acts.filter(x=>x.lead!==l.id);
+   if(pid){S.projects=S.projects.filter(x=>x.id!==pid);S.expenses=S.expenses.filter(x=>x.project!==pid)}
+   if(l.owner!==ME.id)notify(l.owner,'lead',l.id,`${ME.n} deleted the lead ${l.company}`);
+   closeDrawer();toast(`${l.company} deleted`);
+  },{html:`<p style="margin:0"><b>${esc(l.company)}</b> (${esc(l.contact)}${l.phone?', '+esc(l.phone):''}) · lead owner ${esc(um(l.owner).n)}</p><p class="od" style="margin:8px 0 0">This also deletes its ${n.m} meeting${n.m===1?'':'s'}, ${n.q} quotation${n.q===1?'':'s'}, ${n.t} task${n.t===1?'':'s'} and ${n.a} activity note${n.a===1?'':'s'}${p?' and its project':''}. This cannot be undone — take an Excel backup first if you may need it.</p>`});}
 /* ---------- administration ---------- */
 function admin(){
  const lab=Object.fromEntries(VIEWS.map(v=>[v[0],v[1]]));
@@ -912,9 +940,9 @@ function drawer(id){
  <div class="steps">${STAGES.map((s,k)=>`<button ${ro?'disabled':''} data-setstage="${s}" class="${s===l.stage?(s==='Lost'?'lost':'cur'):l.stage!=='Lost'&&k<si&&s!=='Lost'?'done':''}">${s==='Lost'?'Lost':PCT[s]+'%'}<br><small style="font-weight:500;opacity:.85">${SNAME[s]}</small></button>`).join('')}</div>
  <div class="facts"><div><span>Contact</span><b>${esc(l.contact)}</b><br><small>${esc(l.role)}</small></div><div><span>Phone</span><b>${esc(l.phone)}</b></div><div><span>Email</span><b>${esc(l.email)}</b></div><div><span>City</span><b>${esc(l.city)}</b></div><div><span>Source</span><b>${esc(l.source)}</b></div><div><span>Created</span><b>${fd(l.created)}</b></div>
  <div><span>Lead owner</span>${isOwner()?`<select id="downer">${USERS.map(t=>`<option value="${t.id}" ${t.id===l.owner?'selected':''}>${t.n}</option>`).join('')}</select>`:`<b>${esc(um(l.owner).n)}</b>`}</div>
- <div><span>Next follow-up${l.nextNote?` <i style="font-style:normal;color:var(--mut)">· ${esc(l.nextNote)}</i>`:''}</span>${ro?`<b>${l.next?fuWhen(l):'—'}</b>`:`<span style="display:flex;gap:6px"><input id="dnext" type="date" value="${esc(l.next)}"><input id="dnexttime" type="time" value="${esc(l.nextTime||'')}" aria-label="Follow-up time"></span>`}</div>
+ <div ${OPEN.includes(l.stage)?'':'hidden'}><span>Next follow-up${l.nextNote?` <i style="font-style:normal;color:var(--mut)">· ${esc(l.nextNote)}</i>`:''}</span>${ro?`<b>${l.next?fuWhen(l):'—'}</b>`:`<span style="display:flex;gap:6px"><input id="dnext" type="date" value="${esc(l.next)}"><input id="dnexttime" type="time" value="${esc(l.nextTime||'')}" aria-label="Follow-up time"></span>`}</div>
  <div class="wide"><span>Description / remarks</span><b style="white-space:pre-wrap;font-weight:500">${l.remark?esc(l.remark):'—'}</b></div></div>
- ${ro?'':`<div class="dacts">${OPEN.includes(l.stage)?`<button class="btn sm pri" data-nstep="${l.id}">Next step</button>`:''}<button class="btn sm" data-act="meetFor">${ic('meet',15)} Schedule meeting</button><button class="btn sm" data-act="quoteFor">${ic('quotes',15)} Create quote</button>${isOwner()?`<button class="btn sm nav2" data-act="taskFor">${ic('tasks',15)} Assign task</button>`:''}<button class="btn sm" data-act="editLead">Edit lead</button></div>
+ ${ro?'':`<div class="dacts">${OPEN.includes(l.stage)?`<button class="btn sm pri" data-nstep="${l.id}">Next step</button>`:''}<button class="btn sm" data-act="meetFor">${ic('meet',15)} Schedule meeting</button><button class="btn sm" data-act="quoteFor">${ic('quotes',15)} Create quote</button>${isOwner()?`<button class="btn sm nav2" data-act="taskFor">${ic('tasks',15)} Assign task</button>`:''}<button class="btn sm" data-act="editLead">Edit lead</button>${isOwner()?`<button class="btn sm ghost danger" data-act="delLead">Delete lead</button>`:''}</div>
  <div class="sec"><h3>Add a note or call log</h3><div class="note"><input id="dnote" placeholder="e.g. Called, wants a demo next week" aria-label="Note"><button class="btn sm pri" data-act="addNote">Add</button></div></div>`}
  ${tk.length?`<div class="sec"><h3>Tasks</h3><div class="list">${tk.map(taskRow).join('')}</div></div>`:''}
  ${ms.length?`<div class="sec"><h3>Meetings</h3><div class="list">${ms.map(m=>`<div class="row"><div class="when"><b>${pd(m.date).getDate()}</b>${MON[pd(m.date).getMonth()]}</div><div class="t"><b>${esc(m.title)}</b><small>${esc(t12(m.time))} · ${esc(m.mode)} · by ${esc(mTeam(m).map(u=>um(u).n).join(', '))}${m.outcome?' · '+esc(m.outcome):''}${m.remark?' · '+esc(m.remark):''}</small></div>${m.status==='Scheduled'&&canMeet(m)?`<button class="btn sm ghost" data-medit="${m.id}">Edit</button><button class="btn sm ghost" data-mres="${m.id}">Reschedule</button>`:''}${canDelM(m)?`<button class="btn sm ghost danger" data-mdel="${m.id}" aria-label="Delete meeting">Delete</button>`:''}${pill(m.status,m.status==='Done'?'ok':'nv')}</div>`).join('')}</div></div>`:''}
@@ -947,8 +975,8 @@ function leadForm(l){
  const e=!!l;l=l||{company:'',contact:'',role:'',phone:'',email:'',city:'Noida',source:'Website',service:SERVICES[0][0],value:'',owner:ME.id,next:dd(1)};
  const f=[{k:'company',l:'Company',v:l.company,r:1,w:1},{k:'contact',l:'Contact person',v:l.contact,r:1},{k:'role',l:'Designation',v:l.role},{k:'phone',l:'Phone',v:l.phone,t:'tel'},{k:'email',l:'Email',v:l.email,t:'email'},{k:'service',l:'Service',v:l.service,o:SERVICES.map(s=>s[0])},{k:'value',l:'Deal value (₹)',v:l.value,t:'number',r:1},{k:'source',l:'Source',v:l.source,o:SOURCES},{k:'city',l:'City',v:l.city}];
  if(isOwner())f.push({k:'owner',l:'Lead owner',v:l.owner,o:USERS.map(t=>[t.id,t.n])});
- f.push({k:'next',l:'Next follow-up',v:l.next,t:'date'});
- f.push({k:'nextTime',l:'Follow-up time',v:l.nextTime||'',t:'time'});
+ if(!e||OPEN.includes(l.stage)){f.push({k:'next',l:'Next follow-up',v:l.next,t:'date'});
+ f.push({k:'nextTime',l:'Follow-up time',v:l.nextTime||'',t:'time'})}
  f.push({k:'remark',l:'Description / remarks',v:l.remark||'',t:'area',w:1});
  modal(e?'Edit lead':'New lead',f,e?'Save changes':'Add lead',v=>{
   v.value=Number(v.value)||0;if(!isOwner())v.owner=l.owner||ME.id;
@@ -968,14 +996,15 @@ function meetForm(id,m0){
   if(!inOffice(v.time)){toast(`Pick a time between ${t12(OFFICE_IN)} and ${t12(OFFICE_OUT)} (office hours)`);$('#m_time').focus();return false}
   const ll=lead(v.lead);
   if(e){
-   const was=mTeam(m0),moved=m0.date!==v.date||m0.time!==v.time;
+   const was=mTeam(m0),moved=m0.date!==v.date||m0.time!==v.time,prev={...m0};
    Object.assign(m0,{title:v.title,date:v.date,time:v.time,mode:v.mode,remark:v.remark});
    if(v.team){m0.team=v.team;m0.owner=v.team[0]}
+   meetToFu(m0,prev);
    if(canEdit(ll))log(m0.lead,'meet',`Meeting ${moved?'rescheduled to '+fd(v.date)+', '+t12(v.time):'updated'} — ${v.title}`);
    mTeam(m0).filter(u=>u!==ME.id).forEach(u=>notify(u,'meet',m0.lead,was.includes(u)?`${ME.n} ${moved?'rescheduled':'updated'} the meeting with ${ll.company}: ${fd(v.date)} at ${t12(v.time)}`:`${ME.n} added you to a meeting: ${ll.company}, ${fd(v.date)} at ${t12(v.time)}`));
    toast('Meeting updated');
   }else{
-   S.meets.push({id:'M-'+(++S.seq.M),...v,owner:v.team[0],by:ME.id,status:'Scheduled',outcome:''});
+   S.meets.push({id:'M-'+(++S.seq.M),...v,owner:v.team[0],by:ME.id,status:'Scheduled',outcome:''});meetToFu(S.meets[S.meets.length-1]);
    log(v.lead,'meet',`Meeting scheduled for ${fd(v.date)}, ${t12(v.time)} — ${v.title}`);
    v.team.filter(u=>u!==ME.id).forEach(u=>notify(u,'meet',v.lead,`${ME.n} scheduled a meeting for you: ${ll.company}, ${fd(v.date)} at ${t12(v.time)}`));
    toast('Meeting scheduled');
@@ -1141,7 +1170,7 @@ addEventListener('hashchange',()=>{if(!ME)return;closeDrawer();$('#menu').hidden
 
 document.addEventListener('click',e=>{
  if(!e.target.closest('#menu,#bell,#meBtn'))$('#menu').hidden=true;
- const t=e.target.closest('[data-omon],[data-oxedit],[data-oxdel],[data-duplead],[data-mcal],[data-mday],[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
+ const t=e.target.closest('[data-ldel],[data-omon],[data-oxedit],[data-oxdel],[data-duplead],[data-mcal],[data-mday],[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
  if(!t||e.target.closest('select,input,label.q'))return;
  const d=t.dataset;
  if(!ME)return;
@@ -1165,12 +1194,12 @@ document.addEventListener('click',e=>{
  if(d.ndel){const n=myNotes().find(x=>x.id===d.ndel);if(!n)return;modal('Delete this note?',[],'Delete note',()=>{S.pnotes=S.pnotes.filter(x=>x.id!==n.id);toast('Note deleted')},{after:`<p style="margin:0"><b>${esc(n.title||'Untitled')}</b> will be deleted. This cannot be undone.</p>`});return}
  if(d.mres){const m=S.meets.find(x=>x.id===d.mres);if(!m)return;const ml=lead(m.lead);modal('Reschedule meeting — '+(ml?ml.company:''),[{k:'date',l:'New date',v:m.date<TODAY?dd(1):m.date,t:'date',r:1},{k:'time',l:'New time (12 PM – 7 PM)',v:m.time,t:'time',r:1},{k:'why',l:'Reason (optional)',v:'',t:'area',w:1}],'Reschedule',v=>{
   if(!inOffice(v.time)){toast(`Pick a time between ${t12(OFFICE_IN)} and ${t12(OFFICE_OUT)} (office hours)`);$('#m_time').focus();return false}
-  const old=`${fd(m.date)} ${t12(m.time)}`;m.date=v.date;m.time=v.time;if(v.why)m.remark=(m.remark?m.remark+' · ':'')+'Rescheduled: '+v.why;
+  const old=`${fd(m.date)} ${t12(m.time)}`,prev={...m};m.date=v.date;m.time=v.time;meetToFu(m,prev);if(v.why)m.remark=(m.remark?m.remark+' · ':'')+'Rescheduled: '+v.why;
   if(ml&&canEdit(ml))log(m.lead,'meet',`Meeting rescheduled from ${old} to ${fd(v.date)}, ${t12(v.time)}${v.why?' — '+v.why:''}`);
   mTeam(m).filter(u=>u!==ME.id).forEach(u=>notify(u,'meet',m.lead,`${ME.n} rescheduled the meeting with ${ml?ml.company:''} to ${fd(v.date)} at ${t12(v.time)}`));
   toast('Meeting rescheduled');if(openLead)setTimeout(()=>drawer(openLead),60)});return}
  if(d.mdel){const m=S.meets.find(x=>x.id===d.mdel);if(!m)return;const ml=lead(m.lead);modal('Delete this meeting?',[{k:'why',l:'Reason (optional, shared with the people in the meeting)',v:'',t:'area',w:1}],'Delete meeting',v=>{
-  S.meets=S.meets.filter(x=>x.id!==m.id);
+  meetFuClear(m);S.meets=S.meets.filter(x=>x.id!==m.id);
   if(ml&&canEdit(ml))log(m.lead,'meet',`Meeting on ${fd(m.date)} deleted${v.why?' — '+v.why:''}`);
   if(m.status==='Scheduled')mTeam(m).filter(u=>u!==ME.id).forEach(u=>notify(u,'meet',m.lead,`${ME.n} cancelled the meeting with ${ml?ml.company:''} on ${fd(m.date)}${v.why?': '+v.why:''}`));
   toast('Meeting deleted');if(openLead)setTimeout(()=>drawer(openLead),60)},{after:`<p style="margin:0"><b>${esc(m.title)}</b> with ${esc(ml?ml.company:'')} on ${fd(m.date)}, ${t12(m.time)}. This cannot be undone.</p>`});return}
@@ -1204,6 +1233,9 @@ document.addEventListener('click',e=>{
  if(d.act==='clrF'){const st=F.stage,so=F.sort;F=F0();F.stage=st;F.sort=so;const g=$('#gq');if(g)g.value='';render();return}
  if(d.act==='togLost'){showLost=!showLost;render();return}
  if(d.act==='editLead'){leadForm(lead(openLead));return}
+ if(d.act==='delLead'){delLead(openLead);return}
+ if(d.ldel){delLead(d.ldel);return}
+
  if(d.act==='newMeet'){meetForm(myLeads().find(l=>OPEN.includes(l.stage))?.id);return}
  if(d.act==='meetFor'){meetForm(openLead);return}
  if(d.act==='newQuote'){const L=myLeads();if(!L.length){toast('Add a lead first');return}quoteForm((L.find(l=>l.stage==='Meeting')||L[0])?.id);return}
@@ -1227,7 +1259,7 @@ document.addEventListener('click',e=>{
  if(d.mtab){mtab=d.mtab;render();return}
  if(d.ttab){ttab=d.ttab;render();return}
  if(d.task){const tk=S.tasks.find(x=>x.id===d.task);if(tk?.lead&&vis(lead(tk.lead)))drawer(tk.lead);return}
- if(d.done){const m=S.meets.find(x=>x.id===d.done);const ml=lead(m.lead),ed=ml&&canEdit(ml)&&OPEN.includes(ml.stage);modal('Meeting outcome',[{k:'outcome',l:'What was decided?',v:'Requirements clear, send proposal',t:'area',w:1},...(ed?[{k:'stage',l:`Move lead to (now: ${SL(ml.stage)})`,v:ml.stage==='Lead'?'Meeting':ml.stage,o:STAGES.map(st=>[st,(st===ml.stage?'Stay at ':'')+SL(st)]),w:1},{k:'next',l:'Next follow-up',v:dd(2),t:'date'},{k:'nextTime',l:'Time',v:'12:30',t:'time'},{k:'nextNote',l:'Follow-up about',v:'',w:1}]:[])],'Mark done',v=>{m.status='Done';m.outcome=v.outcome;log(m.lead,'meet','Meeting done — '+v.outcome);if(ed){const was=ml.stage;if(v.stage!==was){if(v.stage==='Lost')ml.lost=v.outcome||'Marked lost';if(v.stage==='Won'||v.stage==='Lost')setStage(ml.id,v.stage);else{ml.stage=v.stage;log(ml.id,'flag',`Moved from ${SL(was)} to ${SL(v.stage)}`)}}if(OPEN.includes(ml.stage)){ml.next=v.next;ml.nextTime=v.nextTime||'';ml.nextNote=v.nextNote}}toast('Meeting marked done')});return}
+ if(d.done){const m=S.meets.find(x=>x.id===d.done);const ml=lead(m.lead),ed=ml&&canEdit(ml)&&OPEN.includes(ml.stage);modal('Meeting outcome',[{k:'outcome',l:'What was decided?',v:'Requirements clear, send proposal',t:'area',w:1},...(ed?[{k:'stage',l:`Move lead to (now: ${SL(ml.stage)})`,v:ml.stage==='Lead'?'Meeting':ml.stage,o:STAGES.map(st=>[st,(st===ml.stage?'Stay at ':'')+SL(st)]),w:1},{k:'next',l:'Next follow-up',v:dd(2),t:'date'},{k:'nextTime',l:'Time',v:'12:30',t:'time'},{k:'nextNote',l:'Follow-up about',v:'',w:1}]:[])],'Mark done',v=>{m.status='Done';m.outcome=v.outcome;log(m.lead,'meet','Meeting done — '+v.outcome);if(ed){const was=ml.stage;if(v.stage!==was){if(v.stage==='Lost')ml.lost=v.outcome||'Marked lost';if(v.stage==='Won'||v.stage==='Lost')setStage(ml.id,v.stage);else{ml.stage=v.stage;log(ml.id,'flag',`Moved from ${SL(was)} to ${SL(v.stage)}`)}}if(OPEN.includes(ml.stage)){ml.next=v.next;ml.nextTime=v.nextTime||'';ml.nextNote=v.nextNote}else{ml.next='';ml.nextTime='';ml.nextNote=''}}toast('Meeting marked done')});wireStage();return}
  if(d.qa){const q=S.quotes.find(x=>x.id===d.qa);q.status='Accepted';setStage(q.lead,'Won');if(openQ)viewQuote(q.id);render();return}
  if(d.qr){const q=S.quotes.find(x=>x.id===d.qr);q.status='Rejected';log(q.lead,'mail',q.id+' rejected by client');save();toast(q.id+' marked rejected');render();return}
  if(d.pay){const i=S.invoices.find(x=>x.id===d.pay);modal('Record payment — '+i.id,[{k:'amt',l:'Amount received (₹)',v:i.amount-i.paid,t:'number',r:1},{k:'on',l:'Received on',v:TODAY,t:'date'},{k:'mode',l:'Mode',v:'Bank transfer',o:['Bank transfer','UPI','Cheque','Cash']},{k:'remark',l:'Remarks (UTR / cheque no. / note)',v:'',t:'area',w:1}],'Save payment',v=>{const a=Math.min(Number(v.amt)||0,i.amount-i.paid);i.paid+=a;i.paidOn=v.on;i.mode=v.mode;if(v.remark)i.remark=(i.remark?i.remark+' · ':'')+`${fd(v.on)}: ${v.remark}`;const p=S.projects.find(x=>x.id===i.project);log(p.lead,'money',`Payment ${inr(a)} received via ${v.mode} for ${i.id}`);const ow=lead(p.lead).owner;if(ow!==ME.id)notify(ow,'lead',p.lead,`Payment of ${inr(a)} received from ${lead(p.lead).company}`);toast(inr(a)+' recorded');if(openQ===i.id)setTimeout(()=>viewInv(i.id),60)});return}

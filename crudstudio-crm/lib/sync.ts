@@ -61,6 +61,13 @@ export async function applyChanges(me: User, changes: Changes) {
     for (const c of COLLS) for (const r of changes[c]?.up || []) if (remap.has(r.id)) existing[c]!.delete(r.id);
   }
 
+  // ---- a lead whose converted project has invoices is never deleted (money records stay) ----
+  if (changes.leads?.del?.length) {
+    const ids = changes.leads.del.map(String);
+    const locked = await select('projects', "lead_id = ANY($1) AND EXISTS (SELECT 1 FROM invoices i WHERE i.project_id = projects.id)", [ids]);
+    if (locked.length) throw new HttpError(409, 'This lead has invoices on its converted project, so it cannot be deleted. Mark it Lost instead.');
+  }
+
   // ---- one lead per phone number (last 10 digits), for everyone ----
   for (const r of changes.leads?.up || []) {
     const old = existing.leads!.get(String(r.id));

@@ -12,11 +12,11 @@ const HTML = `<!DOCTYPE html>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/crm.css?v=29">
+<link rel="stylesheet" href="/crm.css?v=32">
 </head>
 <body>
 ${MARKUP}
-<script src="/crm.js?v=29" defer></script>
+<script src="/crm.js?v=32" defer></script>
 </body>
 </html>`;
 
