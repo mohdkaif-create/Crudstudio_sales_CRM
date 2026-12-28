@@ -212,9 +212,9 @@ const prjOf=id=>S.projects.find(p=>p.lead===id);
 /* contract value comes from the client's quotation: base = after discount, before GST; gross = with GST (what invoices add up to) */
 const gstMode=l=>l&&l.city==='Dubai'?'exp':l&&UPC.includes(l.city)?'intra':'inter';
 const pQuote=p=>{const qs=S.quotes.filter(q=>q.lead===p.lead&&q.status!=='Rejected').sort((a,b)=>(a.status==='Accepted'?0:1)-(b.status==='Accepted'?0:1)||(b.date+b.id).localeCompare(a.date+a.id));return qs[0]};
-const pBase=p=>{const q=pQuote(p);return q&&q.amount?q.amount:p.budget};
+const pBase=p=>{if(+p.contract>0)return gstMode(lead(p.lead))==='exp'||pNoGst(p)?+p.contract:Math.round(+p.contract/1.18);const q=pQuote(p);return q&&q.amount?q.amount:p.budget};
 const pNoGst=p=>{const q=pQuote(p);return q?!!q.nogst:!!lead(p.lead)?.nogst};
-const pGross=p=>{const b=pBase(p);return gstMode(lead(p.lead))==='exp'||pNoGst(p)?b:b+Math.round(b*.18)};
+const pGross=p=>{if(+p.contract>0)return +p.contract;const b=pBase(p);return gstMode(lead(p.lead))==='exp'||pNoGst(p)?b:b+Math.round(b*.18)};
 const gstNote=p=>pNoGst(p)?'without GST':gstMode(lead(p.lead))==='exp'?'no GST (export)':`${sh(pBase(p))} + 18% GST`;
 const pGL=p=>pNoGst(p)?'without GST':'incl. GST';
 const visP=p=>isOwner()||p.pm===ME.id||lead(p.lead)?.owner===ME.id||(p.devs||[]).includes(ME.id);
@@ -703,10 +703,12 @@ function converted(){
 function convForm(pid){
  const p=S.projects.find(x=>x.id===pid);if(!p)return;const l=lead(p.lead),was=p.devs||[];
  const f=[{k:'visit',l:'Site visit done?',v:p.visit||'Pending',o:['Pending','Done','Not needed']},{k:'visitOn',l:'Visit date',v:p.visitOn||TODAY,t:'date'},{k:'devs',l:'Development assigned to — pick one or more',v:was,m:USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),w:1}];
- if(isOwner())f.push({k:'pm',l:'Project manager',v:p.pm,o:USERS.map(t=>[t.id,t.n])});
+ if(isOwner())f.push({k:'pm',l:'Project manager',v:p.pm,o:USERS.map(t=>[t.id,t.n])},{k:'contract',l:`Contract value (₹, total the client pays${pNoGst(p)?'':' incl. GST'})`,v:pGross(p),t:'number'});
  f.push({k:'remark',l:'Description / remarks',v:p.remark||'',t:'area',w:1});
+ const g0=pGross(p);
  modal('Converted deal — '+l.company,f,'Save',v=>{
   p.visit=v.visit;p.visitOn=v.visit==='Done'?v.visitOn:'';p.devs=v.devs;p.remark=v.remark;if(v.pm)p.pm=v.pm;
+  if(isOwner()&&v.contract!==undefined){const c=Math.round(Number(v.contract)||0);if(c<=0){if(p.contract){delete p.contract;if(canEdit(l))log(l.id,'money',`Contract value reset to the quotation: ${inr(pGross(p))}`)}}else if(c!==g0){p.contract=c;if(canEdit(l))log(l.id,'money',`Contract value changed from ${inr(g0)} to ${inr(c)} by ${ME.n}`)}}
   v.devs.filter(u=>!was.includes(u)&&u!==ME.id).forEach(u=>notify(u,'lead',l.id,`${ME.n} assigned you the development of ${p.name} for ${l.company}`));
   if(canEdit(l))log(l.id,'flag',`Converted deal updated — site visit ${v.visit.toLowerCase()}${v.devs.length?', development by '+v.devs.map(u=>um(u).n).join(', '):''}`);
   toast('Saved');
