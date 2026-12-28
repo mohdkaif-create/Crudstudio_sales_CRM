@@ -8,6 +8,7 @@ const securityHeaders = [
 export default {
   poweredByHeader: false,
   output: 'standalone',
+  outputFileTracingIncludes: { '/**': ['./db/migrations/**'] },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
