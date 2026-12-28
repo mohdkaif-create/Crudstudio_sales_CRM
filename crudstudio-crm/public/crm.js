@@ -985,8 +985,8 @@ const phKey=p=>{const d=String(p||'').replace(/\D/g,'');return d.length>=10?d.sl
 const dupLead=(ph,except)=>{const k=phKey(ph);return k?S.leads.find(x=>x.id!==except&&phKey(x.phone)===k):null};
 const dupMsg=d=>`⚠ This phone number already exists — <b>${esc(d.company)}</b> (${esc(d.contact)}) · lead owner <b>${esc(um(d.owner).n)}</b> · ${esc(SL(d.stage))} <button type="button" class="btn sm" data-duplead="${d.id}">Open that lead</button>`;
 function leadForm(l){
- const e=!!l;l=l||{company:'',contact:'',role:'',phone:'',email:'',city:'Noida',source:'Website',service:SERVICES[0][0],value:'',owner:ME.id,next:dd(1)};
- const f=[{k:'company',l:'Company',v:l.company,r:1,w:1},{k:'contact',l:'Contact person',v:l.contact,r:1},{k:'role',l:'Designation',v:l.role},{k:'phone',l:'Phone',v:l.phone,t:'tel'},{k:'email',l:'Email',v:l.email,t:'email'},{k:'service',l:'Service',v:l.service,o:SERVICES.map(s=>s[0])},{k:'value',l:'Deal value (₹)',v:l.value,t:'number',r:1},{k:'gst',l:'GST on deal value',v:l.nogst?'no':'yes',o:[['yes','With GST customer (18% GST extra)'],['no','Without GST customer']]},{k:'source',l:'Source',v:l.source,o:SOURCES},{k:'city',l:'City',v:l.city}];
+ const e=!!l,cp=e?prjOf(l.id):null,cg0=cp?pGross(cp):0;l=l||{company:'',contact:'',role:'',phone:'',email:'',city:'Noida',source:'Website',service:SERVICES[0][0],value:'',owner:ME.id,next:dd(1)};
+ const f=[{k:'company',l:'Company',v:l.company,r:1,w:1},{k:'contact',l:'Contact person',v:l.contact,r:1},{k:'role',l:'Designation',v:l.role},{k:'phone',l:'Phone',v:l.phone,t:'tel'},{k:'email',l:'Email',v:l.email,t:'email'},{k:'service',l:'Service',v:l.service,o:SERVICES.map(s=>s[0])},(cp&&isOwner()?{k:'value',l:'Contract value (₹, total the client pays)',v:pGross(cp),t:'number',r:1}:{k:'value',l:'Deal value (₹)',v:l.value,t:'number',r:1}),{k:'gst',l:'GST on deal value',v:l.nogst?'no':'yes',o:[['yes','With GST customer (18% GST extra)'],['no','Without GST customer']]},{k:'source',l:'Source',v:l.source,o:SOURCES},{k:'city',l:'City',v:l.city}];
  if(isOwner())f.push({k:'owner',l:'Lead owner',v:l.owner,o:USERS.map(t=>[t.id,t.n])});
  if(!e||OPEN.includes(l.stage)){f.push({k:'next',l:'Next follow-up',v:l.next,t:'date'});
  f.push({k:'nextTime',l:'Follow-up time',v:l.nextTime||'',t:'time'})}
@@ -994,6 +994,7 @@ function leadForm(l){
  modal(e?'Edit lead':'New lead',f,e?'Save changes':'Add lead',v=>{
   v.value=Number(v.value)||0;if(!isOwner())v.owner=l.owner||ME.id;v.nogst=v.gst==='no';delete v.gst;
   const dup=dupLead(v.phone,e?l.id:null);if(dup){const w=$('#dupw');if(w){w.innerHTML=dupMsg(dup);w.hidden=false}toast(`Lead already exists with this number: ${dup.company} (${um(dup.owner).n})`);$('#m_phone').focus();return false}
+  if(e&&cp&&isOwner()&&v.value>0&&v.value!==cg0){cp.contract=v.value;log(l.id,'money',`Contract value changed from ${inr(cg0)} to ${inr(v.value)} by ${ME.n}`)}
   if(e){const was=l.owner;Object.assign(l,v);log(l.id,'note','Lead details updated');if(v.owner!==was&&v.owner!==ME.id)notify(v.owner,'lead',l.id,`${ME.n} assigned you the lead ${l.company}`);toast('Lead updated')}
   else{const id='L-'+(++S.seq.L);S.leads.unshift({id,...v,stage:'Lead',created:TODAY,lost:''});log(id,'flag','Lead created from '+v.source);if(v.owner!==ME.id)notify(v.owner,'lead',id,`${ME.n} assigned you a new lead: ${v.company}`);toast('Lead added: '+v.company);setTimeout(()=>drawer(id),60)}
  });
