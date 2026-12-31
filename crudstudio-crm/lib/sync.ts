@@ -138,6 +138,7 @@ export async function applyChanges(me: User, changes: Changes) {
           case 'leads':
             if (!STAGES.includes(r.stage)) deny('Unknown stage.');
             if (old ? !(old.owner === uid && r.owner === uid) : r.owner !== uid) deny('You can only add or change your own leads.');
+            if (old && old.stage === 'Won') r.value = old.value; // employees never see (or change) a won deal's value
             break;
           case 'acts':
             if (old || r.by !== uid || !canNote(r.lead)) deny('You can only add notes to leads you work on.');

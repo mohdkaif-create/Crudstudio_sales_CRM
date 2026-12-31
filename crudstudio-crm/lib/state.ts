@@ -32,7 +32,8 @@ export async function loadState(me: User) {
   } else {
     // Everyone sees every lead (with its owner) and every meeting. Notes, quotations and money stay with the lead owner.
     const [allLeads, allMeets, myTasks] = await Promise.all([select('leads'), select('meets'), select('tasks', 'assignee_id = $1', [me.id])]);
-    leads = allLeads; meets = allMeets;
+    // the closing value of a won (100%) deal is for the owners only
+    leads = allLeads.map(l => (l.stage === 'Won' ? { ...l, value: 0 } : l)); meets = allMeets;
     const own = allLeads.filter(l => l.ownerId === me.id).map(l => l.id);
     // money pages (granted in Administration) need every converted deal; otherwise only the person's own
     const money = hasPage(me, 'payments') || hasPage(me, 'finance');
