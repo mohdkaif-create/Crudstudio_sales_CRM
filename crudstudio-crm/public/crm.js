@@ -366,7 +366,9 @@ const pagesOf=u=>u.role==='owner'?VIEWS.map(v=>v[0]):['dashboard','followups','n
 const canPage=k=>!!ME&&pagesOf(ME).includes(k);
 const allowed=()=>VIEWS.filter(v=>canPage(v[0]));
 /* owner-set targets and page access (demo keeps them in the browser; the live version saves them on the server) */
-function applyUcfg(){const c=S&&S.ucfg;if(!c)return;USERS.forEach(u=>{const x=c[u.id];if(!x)return;if(x.t!=null)u.t=x.t;if(x.pages)u.pages=x.pages;if(x.wa!=null)u.wa=x.wa})}
+function applyUcfg(){const c=S&&S.ucfg;if(!c)return;USERS.forEach(u=>{const x=c[u.id];if(!x)return;if(x.t!=null)u.t=x.t;if(x.pages)u.pages=x.pages;if(x.wa!=null)u.wa=x.wa;if(x.lock!=null)u.locked=!!x.lock})}
+/* people who still have access — used in every "pick a person" list */
+const AU=(keep)=>USERS.filter(u=>!u.locked||u.id===keep||(Array.isArray(keep)&&keep.includes(u.id)));
 function updUser(id,patch,done){api('/api/admin/users',{id,...patch}).then(r=>{setUsers(r.users);const me=r.users.find(u=>u.id===ME.id);if(me)Object.assign(ME,me);render();done&&done()}).catch(x=>{if(!x.quiet)toast(x.message);render()})}
 const F0=()=>({q:'',stage:'',owner:'',source:'',service:'',city:'',fu:'',sort:'next'});
 let mwho='';
@@ -705,8 +707,8 @@ function converted(){
 }
 function convForm(pid){
  const p=S.projects.find(x=>x.id===pid);if(!p)return;const l=lead(p.lead),was=p.devs||[];
- const f=[{k:'visit',l:'Site visit done?',v:p.visit||'Pending',o:['Pending','Done','Not needed']},{k:'visitOn',l:'Visit date',v:p.visitOn||TODAY,t:'date'},{k:'devs',l:'Development assigned to — pick one or more',v:was,m:USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),w:1}];
- if(isOwner())f.push({k:'pm',l:'Project manager',v:p.pm,o:USERS.map(t=>[t.id,t.n])},{k:'contract',l:`Contract value (₹, total the client pays${pNoGst(p)?'':' incl. GST'})`,v:pGross(p),t:'number'});
+ const f=[{k:'visit',l:'Site visit done?',v:p.visit||'Pending',o:['Pending','Done','Not needed']},{k:'visitOn',l:'Visit date',v:p.visitOn||TODAY,t:'date'},{k:'devs',l:'Development assigned to — pick one or more',v:was,m:AU(was).map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),w:1}];
+ if(isOwner())f.push({k:'pm',l:'Project manager',v:p.pm,o:AU(p.pm).map(t=>[t.id,t.n])},{k:'contract',l:`Contract value (₹, total the client pays${pNoGst(p)?'':' incl. GST'})`,v:pGross(p),t:'number'});
  f.push({k:'remark',l:'Description / remarks',v:p.remark||'',t:'area',w:1});
  const g0=pGross(p);
  modal('Converted deal — '+l.company,f,'Save',v=>{
@@ -938,9 +940,9 @@ function delLead(id){if(!isOwner())return;const l=lead(id);if(!l)return;const p=
 function admin(){
  const lab=Object.fromEntries(VIEWS.map(v=>[v[0],v[1]]));
  return `<div class="hd"><div><h1>Administration</h1><p>Set each person's monthly target and choose which pages they can open. Owners always have full access. Each person gets a WhatsApp message on their number when one of their follow-ups is due.</p></div></div>
- <div class="card"><h2>Targets &amp; page access</h2><div class="tbl scroll" style="border:0"><table class="adm"><thead><tr><th>Person</th><th class="num">Monthly target (₹)</th><th>WhatsApp no. <small style="display:block;font-weight:400">follow-up reminders</small></th>${PAGE_KEYS.map(k=>`<th class="pc">${esc(lab[k])}</th>`).join('')}<th></th></tr></thead><tbody>
- ${USERS.map(u=>{const own=u.role==='owner',pg=pagesOf(u);return `<tr data-urow="${u.id}"><td><div style="display:flex;gap:10px;align-items:center">${av(u.id)}<div><b>${esc(u.n)}</b><small style="display:block;color:var(--mut)">${own?esc(u.title)+' · Owner':'Employee'}</small></div></div></td><td class="num"><input type="number" min="0" step="5000" class="tgt" value="${u.t||0}" aria-label="Target for ${esc(u.n)}"></td><td><input type="tel" class="tgt wa" style="width:150px;text-align:left" placeholder="91 98765 43210" value="${esc(u.wa||'')}" aria-label="WhatsApp number for ${esc(u.n)}"></td>${PAGE_KEYS.map(k=>`<td class="pc">${own?'<span class="ck on">✓</span>':`<label class="ck"><input type="checkbox" data-pg="${k}" ${pg.includes(k)?'checked':''} aria-label="${esc(lab[k])} for ${esc(u.n)}"></label>`}</td>`).join('')}<td><button class="btn sm pri" data-usave="${u.id}">Save</button></td></tr>`}).join('')}
- </tbody></table></div><p class="note-s">Dashboard is always on. Team &amp; targets and Administration are for owners only. Invoices &amp; payments lets a person raise invoices and record payments; Project P&amp;L shows company spend. A person who loses a page stops seeing it the next time their screen refreshes.</p></div>`;
+ <div class="card"><h2>Targets &amp; page access</h2><div class="tbl scroll" style="border:0"><table class="adm"><thead><tr><th>Person</th><th class="num">Monthly target (₹)</th><th>WhatsApp no. <small style="display:block;font-weight:400">follow-up reminders</small></th>${PAGE_KEYS.map(k=>`<th class="pc">${esc(lab[k])}</th>`).join('')}<th></th><th>Access</th></tr></thead><tbody>
+ ${USERS.map(u=>{const own=u.role==='owner',pg=pagesOf(u);return `<tr data-urow="${u.id}"><td><div style="display:flex;gap:10px;align-items:center">${av(u.id)}<div><b>${esc(u.n)}</b><small style="display:block;color:var(--mut)">${own?esc(u.title)+' · Owner':'Employee'}</small>${u.locked?pill('Locked','bad'):''}</div></div></td><td class="num"><input type="number" min="0" step="5000" class="tgt" value="${u.t||0}" aria-label="Target for ${esc(u.n)}"></td><td><input type="tel" class="tgt wa" style="width:150px;text-align:left" placeholder="91 98765 43210" value="${esc(u.wa||'')}" aria-label="WhatsApp number for ${esc(u.n)}"></td>${PAGE_KEYS.map(k=>`<td class="pc">${own?'<span class="ck on">✓</span>':`<label class="ck"><input type="checkbox" data-pg="${k}" ${pg.includes(k)?'checked':''} aria-label="${esc(lab[k])} for ${esc(u.n)}"></label>`}</td>`).join('')}<td><button class="btn sm pri" data-usave="${u.id}">Save</button></td><td>${u.id===ME.id?'<small style="color:var(--mut)">You</small>':u.locked?`<button class="btn sm" data-ulock="${u.id}" data-on="0">Unlock</button>`:`<button class="btn sm" data-ulock="${u.id}" data-on="1" style="color:var(--bad)">Lock access</button>`}</td></tr>`}).join('')}
+ </tbody></table></div><p class="note-s">Lock access when someone leaves the company: they cannot sign in any more and are signed out at once. Their leads, meetings and history stay in the CRM. Unlock gives access back with the same password.<br>Dashboard is always on. Team &amp; targets and Administration are for owners only. Invoices &amp; payments lets a person raise invoices and record payments; Project P&amp;L shows company spend. A person who loses a page stops seeing it the next time their screen refreshes.</p></div>`;
 }
 
 /* ---------- drawer ---------- */
@@ -955,7 +957,7 @@ function drawer(id){
  ${ro?`<p class="rob">View only — this lead belongs to <b>${esc(um(l.owner).n)}</b>. Only they or a founder can update it.</p>`:''}
  <div class="steps">${STAGES.map((s,k)=>`<button ${ro?'disabled':''} data-setstage="${s}" class="${s===l.stage?(s==='Lost'?'lost':'cur'):l.stage!=='Lost'&&k<si&&s!=='Lost'?'done':''}">${s==='Lost'?'Lost':PCT[s]+'%'}<br><small style="font-weight:500;opacity:.85">${SNAME[s]}</small></button>`).join('')}</div>
  <div class="facts"><div><span>Contact</span><b>${esc(l.contact)}</b><br><small>${esc(l.role)}</small></div><div><span>Phone</span><b>${esc(l.phone)}</b></div><div><span>Email</span><b>${esc(l.email)}</b></div><div><span>City</span><b>${esc(l.city)}</b></div><div><span>Source</span><b>${esc(l.source)}</b></div><div><span>Created</span><b>${fd(l.created)}</b></div>
- <div><span>Lead owner</span>${isOwner()?`<select id="downer">${USERS.map(t=>`<option value="${t.id}" ${t.id===l.owner?'selected':''}>${t.n}</option>`).join('')}</select>`:`<b>${esc(um(l.owner).n)}</b>`}</div>
+ <div><span>Lead owner</span>${isOwner()?`<select id="downer">${AU(l.owner).map(t=>`<option value="${t.id}" ${t.id===l.owner?'selected':''}>${t.n}</option>`).join('')}</select>`:`<b>${esc(um(l.owner).n)}</b>`}</div>
  <div ${OPEN.includes(l.stage)?'':'hidden'}><span>Next follow-up${l.nextNote?` <i style="font-style:normal;color:var(--mut)">· ${esc(l.nextNote)}</i>`:''}</span>${ro?`<b>${l.next?fuWhen(l):'—'}</b>`:`<span style="display:flex;gap:6px"><input id="dnext" type="date" value="${esc(l.next)}"><input id="dnexttime" type="time" value="${esc(l.nextTime||'')}" aria-label="Follow-up time"></span>`}</div>
  <div class="wide"><span>Description / remarks</span><b style="white-space:pre-wrap;font-weight:500">${l.remark?esc(l.remark):'—'}</b></div></div>
  ${ro?'':`<div class="dacts">${OPEN.includes(l.stage)?`<button class="btn sm pri" data-nstep="${l.id}">Next step</button>`:''}<button class="btn sm" data-act="meetFor">${ic('meet',15)} Schedule meeting</button><button class="btn sm" data-act="quoteFor">${ic('quotes',15)} Create quote</button>${isOwner()?`<button class="btn sm nav2" data-act="taskFor">${ic('tasks',15)} Assign task</button>`:''}<button class="btn sm" data-act="editLead">Edit lead</button>${isOwner()?`<button class="btn sm ghost danger" data-act="delLead">Delete lead</button>`:''}</div>
@@ -990,7 +992,7 @@ const dupMsg=d=>`⚠ This phone number already exists — <b>${esc(d.company)}</
 function leadForm(l){
  const e=!!l,cp=e?prjOf(l.id):null,cg0=cp?pGross(cp):0;l=l||{company:'',contact:'',role:'',phone:'',email:'',city:'Noida',source:'Website',service:SERVICES[0][0],value:'',owner:ME.id,next:dd(1)};
  const f=[{k:'company',l:'Company',v:l.company,r:1,w:1},{k:'contact',l:'Contact person',v:l.contact,r:1},{k:'role',l:'Designation',v:l.role},{k:'phone',l:'Phone',v:l.phone,t:'tel'},{k:'email',l:'Email',v:l.email,t:'email'},{k:'service',l:'Service',v:l.service,o:SERVICES.map(s=>s[0])},(hv(l)?null:cp&&isOwner()?{k:'value',l:'Contract value (₹, total the client pays)',v:pGross(cp),t:'number',r:1}:{k:'value',l:'Deal value (₹)',v:l.value,t:'number',r:1}),{k:'gst',l:'GST on deal value',v:l.nogst?'no':'yes',o:[['yes','With GST customer (18% GST extra)'],['no','Without GST customer']]},{k:'source',l:'Source',v:l.source,o:SOURCES},{k:'city',l:'City',v:l.city}].filter(Boolean);
- if(isOwner())f.push({k:'owner',l:'Lead owner',v:l.owner,o:USERS.map(t=>[t.id,t.n])});
+ if(isOwner())f.push({k:'owner',l:'Lead owner',v:l.owner,o:AU(l.owner).map(t=>[t.id,t.n])});
  if(!e||OPEN.includes(l.stage)){f.push({k:'next',l:'Next follow-up',v:l.next,t:'date'});
  f.push({k:'nextTime',l:'Follow-up time',v:l.nextTime||'',t:'time'})}
  f.push({k:'remark',l:'Description / remarks',v:l.remark||'',t:'area',w:1});
@@ -1007,7 +1009,7 @@ function leadForm(l){
 function meetForm(id,m0){
  const e=!!m0,l=lead(e?m0.lead:id);
  const f=[{k:'lead',l:'Lead',v:e?m0.lead:(id||''),o:e?[[m0.lead,l?l.company:m0.lead]]:leadOpts(),w:1},{k:'title',l:'Agenda',v:e?m0.title:'Requirement discussion',r:1,w:1},{k:'date',l:'Date',v:e?m0.date:dd(1),t:'date',r:1},{k:'time',l:'Time (12 PM – 7 PM)',v:e?m0.time:'14:00',t:'time',r:1},{k:'mode',l:'Where',v:e?m0.mode:'Google Meet',o:['Google Meet','Zoom','At client office','At CrudStudio office','Site visit','Phone call']}];
- if(!e||isOwner()||m0.by===ME.id)f.push({k:'team',l:'Meeting by (who will attend) — pick one or more',v:e?mTeam(m0):[l?.owner||ME.id],m:USERS.map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),r:1,w:1});
+ if(!e||isOwner()||m0.by===ME.id)f.push({k:'team',l:'Meeting by (who will attend) — pick one or more',v:e?mTeam(m0):[l?.owner||ME.id],m:AU(e?mTeam(m0):[]).map(t=>[t.id,t.id===ME.id?t.n+' (me)':t.n]),r:1,w:1});
  f.push({k:'remark',l:'Description / remarks',v:e?(m0.remark||''):'',t:'area',w:1});
  modal(e?'Edit meeting':'Schedule meeting',f,e?'Save changes':'Schedule',v=>{
   if(!inOffice(v.time)){toast(`Pick a time between ${t12(OFFICE_IN)} and ${t12(OFFICE_OUT)} (office hours)`);$('#m_time').focus();return false}
@@ -1187,7 +1189,7 @@ addEventListener('hashchange',()=>{if(!ME)return;closeDrawer();$('#menu').hidden
 
 document.addEventListener('click',e=>{
  if(!e.target.closest('#menu,#bell,#meBtn'))$('#menu').hidden=true;
- const t=e.target.closest('[data-idel],[data-ldel],[data-omon],[data-oxedit],[data-oxdel],[data-duplead],[data-mcal],[data-mday],[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
+ const t=e.target.closest('[data-ulock],[data-idel],[data-ldel],[data-omon],[data-oxedit],[data-oxdel],[data-duplead],[data-mcal],[data-mday],[data-nstep],[data-fudate],[data-mres],[data-mdel],[data-nedit],[data-ndel],[data-npin],[data-medit],[data-newinv],[data-inv],[data-conv],[data-usave],[data-tgt],[data-attrm],[data-act],[data-lead],[data-stage],[data-mtab],[data-ttab],[data-done],[data-qa],[data-qr],[data-q],[data-amon],[data-lvok],[data-lvno],[data-expfor],[data-expdel],[data-fp],[data-pay],[data-bill],[data-setstage],[data-tstart],[data-tdone],[data-task],[data-login],[data-resetpw],[data-q],[data-nopen],[data-ndis],[data-taskfor]');
  if(!t||e.target.closest('select,input,label.q'))return;
  const d=t.dataset;
  if(!ME)return;
@@ -1227,6 +1229,13 @@ document.addEventListener('click',e=>{
  if(d.inv){viewInv(d.inv);return}
  if(d.conv){convForm(d.conv);return}
  if(d.tgt){const u=um(d.tgt);modal('Monthly target — '+u.n,[{k:'t',l:'Target (₹ collected per month)',v:u.t||0,t:'number',r:1}],'Save target',v=>{const b=$('#mform button[type=submit]');b.disabled=true;updUser(u.id,{t:Math.max(0,Math.round(+v.t||0))},()=>{closeModal(true);toast('Target saved for '+u.n)});return false});return}
+ if(d.ulock){const u=um(d.ulock),on=t.dataset.on==='1';
+  if(!on){modal('Unlock '+u.n+'?',[],'Unlock access',()=>{updUser(u.id,{lock:false},()=>toast(u.n+' can sign in again'))},{html:`<p style="margin:0">${esc(u.n)} will be able to sign in again with their old password.</p>`});return}
+  const open=S.leads.filter(l=>l.owner===u.id&&OPEN.includes(l.stage));
+  modal('Lock access — '+u.n+'?',open.length?[{k:'to',l:`Move their ${open.length} open lead${open.length>1?'s':''} to (optional)`,v:'',o:[['','Keep with '+u.n],...AU().filter(x=>x.id!==u.id).map(x=>[x.id,x.n])]}]:[],'Lock access',v=>{
+   if(v.to){open.forEach(l=>{l.owner=v.to;log(l.id,'note',`Lead moved from ${u.n} to ${um(v.to).n} (access locked)`)})}
+   updUser(u.id,{lock:true},()=>toast(u.n+'\'s access is locked'+(v.to?` · ${open.length} lead${open.length>1?'s':''} moved to ${um(v.to).n}`:'')));
+  },{html:`<p style="margin:0 0 10px"><b>${esc(u.n)}</b> will not be able to sign in, and will be signed out right away. Nothing is deleted — their leads, meetings, attendance and history stay. You can unlock them any time.</p>`});return}
  if(d.usave){const row=t.closest('tr'),u=um(d.usave),patch={t:Math.max(0,Math.round(+row.querySelector('.tgt:not(.wa)').value||0)),wa:row.querySelector('.wa').value.trim()};if(u.role!=='owner')patch.pages=[...row.querySelectorAll('[data-pg]:checked')].map(x=>x.dataset.pg);t.disabled=true;updUser(u.id,patch,()=>toast('Saved for '+u.n));return}
  if(d.attrm){const a=attOf(d.attrm,d.attday);if(!a)return;modal('Attendance remark — '+um(d.attrm).n+', '+fd(d.attday),[{k:'rm',l:'Description / remarks',v:a.rm||'',t:'area',w:1}],'Save remark',v=>{a.rm=v.rm;toast('Remark saved')});return}
  if(d.lvok||d.lvno){const x=S.leaves.find(v=>v.id===(d.lvok||d.lvno));x.status=d.lvok?'Approved':'Rejected';if(d.lvok)applyLeave(x);S.notifs.filter(n=>n.ref===x.id).forEach(n=>n.read=true);notify(x.uid,'leave',x.id,`${ME.n} ${d.lvok?'approved':'rejected'} your ${x.type.toLowerCase()} for ${fd(x.from)}${x.to!==x.from?' – '+fd(x.to):''}`);save();toast('Leave '+x.status.toLowerCase());render();return}

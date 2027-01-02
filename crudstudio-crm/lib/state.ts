@@ -1,9 +1,9 @@
 import 'server-only';
-import { activeUsers, getSettings, User, hasPage } from './db';
+import { allUsers, getSettings, User, hasPage } from './db';
 import { select, toClient, maxNum, Coll } from './collections';
 import { today } from './time';
 
-export const publicUser = (u: User) => ({ id: u.id, n: u.name, role: u.role === 'OWNER' ? 'owner' : 'employee', title: u.title, c: u.color, email: u.email, t: u.target, pages: u.role === 'OWNER' ? null : u.pages, wa: u.phone });
+export const publicUser = (u: User) => ({ id: u.id, n: u.name, role: u.role === 'OWNER' ? 'owner' : 'employee', title: u.title, c: u.color, email: u.email, t: u.target, pages: u.role === 'OWNER' ? null : u.pages, wa: u.phone, ...(u.active ? {} : { locked: true }) });
 
 const PREFIXES: [string, Coll, string][] = [['L', 'leads', 'L-'], ['M', 'meets', 'M-'], ['Q', 'quotes', 'Q-'], ['P', 'projects', 'P-'], ['I', 'invoices', 'INV-'], ['A', 'acts', 'A'], ['T', 'tasks', 'T-'], ['N', 'notifs', 'N'], ['E', 'expenses', 'E'], ['V', 'leaves', 'V']];
 
@@ -23,7 +23,7 @@ async function seq() {
  */
 export async function loadState(me: User) {
   const owner = me.role === 'OWNER';
-  const [users, set, sq] = await Promise.all([activeUsers(), getSettings(), seq()]);
+  const [users, set, sq] = await Promise.all([allUsers(), getSettings(), seq()]);
   let leads: any[], acts: any[], meets: any[], quotes: any[], projects: any[], invoices: any[], expenses: any[], tasks: any[], att: any[], leaves: any[];
   if (owner) {
     [leads, acts, meets, quotes, projects, invoices, expenses, tasks, att, leaves] = await Promise.all([

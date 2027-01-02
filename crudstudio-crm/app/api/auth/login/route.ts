@@ -13,7 +13,9 @@ export const POST = handle(async req => {
   const key = em + '|' + ip;
   if (tooManyAttempts(key)) return fail('Too many attempts. Please wait 15 minutes and try again.', 429);
   const user = em ? await getUser('email', em) : null;
-  const ok = !!user && user.active && (await checkPassword(String(password || ''), user.passwordHash));
+  const pwOk = !!user && (await checkPassword(String(password || ''), user.passwordHash));
+  if (pwOk && user && !user.active) return fail('Your access to the CrudStudio CRM has been locked. Please contact Rishabh or Najeebullah.', 403);
+  const ok = pwOk && !!user && user.active;
   if (!ok || !user) { noteFailedAttempt(key); return fail('That email and password do not match a CrudStudio account.', 401); }
   clearAttempts(key);
   await createSession(user);
